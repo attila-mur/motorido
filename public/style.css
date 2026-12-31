@@ -43,7 +43,7 @@ a { color: inherit; text-underline-offset: .2em; }
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% - 3px); /* never peeks out below the dimming layer */
   object-fit: cover;
   opacity: 0;
   transition: opacity 1.2s ease;
