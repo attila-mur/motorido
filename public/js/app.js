@@ -22,6 +22,9 @@ const state = {
 const mm = (v) => (v < 0.1 ? 'nem esett' : `${v < 10 ? v.toFixed(1).replace('.', ',') : Math.round(v)} mm`);
 const time = (t) => new Date(t * 1000).toLocaleTimeString('hu-HU', { timeZone: 'Europe/Budapest', hour: 'numeric', minute: '2-digit' });
 
+/** Stops short word pairs from being split across lines. */
+const keepTogether = (text) => text.replace('hagyd ki', 'hagyd\u00a0ki').replace(/ az (?=\p{L}+)/gu, ' az\u00a0');
+
 const SOIL_NAMES = { snow: 'havas', frozen: 'fagyott', deep: 'mély sár', muddy: 'sáros', damp: 'helyenként sáros', dusty: 'száraz, poros', ideal: 'jól tapad' };
 
 function facts(w, mode) {
@@ -33,7 +36,7 @@ function facts(w, mode) {
     ['temp', 'Hőmérséklet', `${Math.round(w.temp)} °C`],
     ['rain', 'Eső', rain],
     mode === 'road' ? ['road', 'Út', road] : ['ground', 'Talaj', SOIL_NAMES[soilState(w)]],
-    [null, 'Csapadék 3 nap alatt', mm(w.rain72)],
+    [null, 'Eső 3 nap alatt', mm(w.rain72)],
     ['wind', 'Széllökés', `${Math.round(w.gust ?? 0)} km/h`],
     ['vis', 'Látótávolság', vis],
     ['light', 'Világosság', light],
@@ -59,7 +62,7 @@ function render() {
   const { verdict, window: w } = plan;
   document.documentElement.dataset.level = verdict.level;
   document.querySelector('.verdict').setAttribute('aria-busy', 'false');
-  $('sentence').textContent = verdict.text;
+  $('sentence').textContent = keepTogether(verdict.text);
   $('tip').textContent = verdict.tip ?? '';
   $('hint').textContent = plan.hint ?? '';
   $('retry').hidden = true;
@@ -112,6 +115,7 @@ function choose(place) {
   state.weather = null;
   store.set('place', place);
   $('picker').close();
+  delete document.documentElement.dataset.level;
   document.querySelector('.verdict').setAttribute('aria-busy', 'true');
   $('sentence').textContent = 'Nézem az eget…';
   $('tip').textContent = $('hint').textContent = '';

@@ -9,3 +9,4 @@ Static, dependency-free site (vanilla HTML/CSS/JS) on Render. UI text is Hungari
 - HungaroMet times are UTC and -999 means missing. Rain at hour T is the sum of the hour before T.
 - Measurements are optional: the page must work without them.
 - `public/data/` is a local copy only; production reads the `data` branch.
+- Design: neutral page, and only the verdict plate carries colour. Muted sign colours, never neon. Fact names sit directly above their values.
