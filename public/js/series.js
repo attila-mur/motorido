@@ -1,0 +1,196 @@
+// Turns raw weather data into one hourly series the verdict logic can read.
+// Pure functions only: no DOM, no network.
+
+export const HOUR = 3600;
+const RAIN_RADIUS_KM = 30;
+const MAX_ELEVATION_GAP_M = 250;
+const FRESH_SECONDS = 90 * 60;
+
+export function distanceKm(a, b) {
+  const rad = Math.PI / 180;
+  const x = (b.lon - a.lon) * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
+  const y = (b.lat - a.lat) * rad;
+  return Math.hypot(x, y) * 6371;
+}
+
+/** Stations that can speak for a place, nearest first. */
+export function nearbyStations(met, place, radius = RAIN_RADIUS_KM) {
+  if (!met) return [];
+  return met.stations
+    .map((s) => ({ ...s, km: distanceKm(place, s) }))
+    .filter((s) => s.km <= radius)
+    .filter((s) => place.elevation == null || Math.abs(s.el - place.elevation) <= MAX_ELEVATION_GAP_M)
+    .sort((a, b) => a.km - b.km);
+}
+
+/** Inverse-distance mean over the three nearest stations that have a value. */
+function blend(stations, read) {
+  const usable = stations.filter((s) => read(s) != null).slice(0, 3);
+  if (!usable.length) return null;
+  let sum = 0;
+  let weights = 0;
+  for (const s of usable) {
+    const w = 1 / Math.max(s.km, 1);
+    sum += read(s) * w;
+    weights += w;
+  }
+  return sum / weights;
+}
+
+/** Swaps modelled past rain for measured rain wherever stations cover it. */
+export function applyMeasuredRain(hours, met, stations) {
+  if (!met || !stations.length) return 0;
+  const covered = new Set();
+
+  for (const h of hours) {
+    const back = Math.round((met.lastHour - h.t) / HOUR);
+    if (back < 0 || back >= met.hourCount) continue;
+    const value = blend(stations, (s) => s.hourly[met.hourCount - 1 - back]);
+    if (value == null) continue;
+    h.rain = value;
+    covered.add(h.t);
+  }
+
+  // A daily total runs from 06 UTC to 06 UTC the next day.
+  met.days.forEach((dayStart, i) => {
+    const total = blend(stations, (s) => s.daily[i]);
+    if (total == null) return;
+    const inDay = hours.filter((h) => h.t > dayStart && h.t <= dayStart + 24 * HOUR);
+    const open = inDay.filter((h) => !covered.has(h.t));
+    if (inDay.length < 24 || !open.length) return;
+    const known = inDay.filter((h) => covered.has(h.t)).reduce((a, h) => a + h.rain, 0);
+    const left = Math.max(0, total - known);
+    const modelled = open.reduce((a, h) => a + h.rain, 0);
+    for (const h of open) {
+      h.rain = modelled > 0 ? (h.rain / modelled) * left : left / open.length;
+      covered.add(h.t);
+    }
+  });
+  return covered.size;
+}
+
+/** Water film on asphalt (mm): rain fills it, evaporation and traffic dry it. */
+export function simulateRoad(hours) {
+  let film = 0;
+  for (const h of hours) {
+    film = Math.min(1.5, film + h.rain);
+    film = Math.max(0, film - (0.05 + (h.et0 ?? 0) * 1.5));
+    h.film = film;
+  }
+}
+
+/** Water held in the topsoil (mm): drains about a quarter a day, plus evaporation. */
+export function simulateSoil(hours) {
+  const start = hours[0]?.soil;
+  let mud = start == null ? 4 : Math.min(15, Math.max(0, (start - 0.2) * 100));
+  for (const h of hours) {
+    mud = Math.min(45, mud + h.rain);
+    mud = Math.max(0, mud - (h.et0 ?? 0) - mud * 0.012);
+    h.mud = mud;
+  }
+}
+
+export function buildSeries(om, met, place, now) {
+  const H = om.hourly;
+  const col = (name, i) => H[name]?.[i] ?? null;
+  const hours = H.time.map((t, i) => ({
+    t,
+    temp: col('temperature_2m', i),
+    rain: col('precipitation', i) ?? 0,
+    prob: col('precipitation_probability', i),
+    code: col('weather_code', i),
+    gust: col('wind_gusts_10m', i),
+    vis: col('visibility', i),
+    et0: col('et0_fao_evapotranspiration', i),
+    snow: col('snow_depth', i),
+    soil: col('soil_moisture_3_to_9cm', i),
+    ground: col('soil_temperature_0cm', i),
+    ground6: col('soil_temperature_6cm', i),
+    sun: col('shortwave_radiation', i),
+  })).filter((h) => h.temp != null);
+
+  const at = { ...place, elevation: place.elevation ?? om.elevation };
+  const stations = nearbyStations(met, at);
+  const measuredHours = applyMeasuredRain(hours, met, stations);
+  simulateRoad(hours);
+  simulateSoil(hours);
+
+  const live = {};
+  if (met && now - met.observed < FRESH_SECONDS && now >= met.observed - HOUR) {
+    const first = (key) => stations.find((s) => s[key] != null);
+    for (const key of ['temp', 'gust', 'vis', 'rain10']) live[key] = first(key)?.[key] ?? null;
+  }
+
+  return {
+    hours,
+    days: om.daily.sunrise.map((sunrise, i) => ({ sunrise, sunset: om.daily.sunset[i] })),
+    live,
+    station: stations[0] ?? null,
+    measuredHours,
+  };
+}
+
+const values = (rows, key) => rows.map((r) => r[key]).filter((v) => v != null);
+const max = (list) => (list.length ? Math.max(...list) : null);
+const min = (list) => (list.length ? Math.min(...list) : null);
+const sum = (list) => list.reduce((a, b) => a + b, 0);
+
+/** Everything the verdict needs to know about a ride of `length` hours. */
+export function describeWindow(series, start, { length = 3, live = null } = {}) {
+  const { hours, days } = series;
+  const rows = hours.slice(start, start + length);
+  // Precipitation at hour T is the sum of the hour before T.
+  const wetRows = hours.slice(start + 1, start + 1 + length);
+  if (rows.length < length || wetRows.length < length) return null;
+
+  const from = rows[0].t;
+  const until = from + length * HOUR;
+  const day = days.find((d) => from < d.sunset && from >= d.sunrise - 12 * HOUR);
+  const temps = values(rows, 'temp');
+  const codes = [...values(rows, 'code'), ...values(wetRows, 'code')];
+  const past = (h) => sum(hours.slice(Math.max(0, start + 1 - h), start + 1).map((r) => r.rain));
+
+  const w = {
+    from,
+    until,
+    temp: sum(temps) / temps.length,
+    tempMin: min(temps),
+    rain: sum(wetRows.map((r) => r.rain)),
+    rainPeak: max(wetRows.map((r) => r.rain)),
+    prob: max(values(wetRows, 'prob')),
+    codes,
+    gust: max(values(rows, 'gust')),
+    vis: min(values(rows, 'vis')),
+    film: rows[0].film,
+    // Saturated winter soil stays soft even when little rain fell lately.
+    mud: rows[0].mud + Math.max(0, (rows[0].soil ?? 0) - 0.33) * 60,
+    soil: rows[0].soil,
+    snow: max(values(rows, 'snow')) ?? 0,
+    ground: min(values(rows, 'ground')),
+    ground6: rows[0].ground6,
+    sun: max(values(rows, 'sun')) ?? 0,
+    rain24: past(24),
+    rain72: past(72),
+    rain168: past(168),
+    dark: !day || from < day.sunrise,
+    daylightLeft: day && from >= day.sunrise ? (day.sunset - from) / HOUR : 0,
+    sunrise: day?.sunrise ?? null,
+    sunset: day?.sunset ?? null,
+  };
+
+  if (codes.some((c) => c === 45 || c === 48)) w.vis = Math.min(w.vis ?? 800, 800);
+
+  if (live) {
+    if (live.temp != null) {
+      w.temp += (live.temp - rows[0].temp) / 2;
+      w.tempMin = Math.min(w.tempMin, live.temp);
+    }
+    if (live.gust != null) w.gust = Math.max(w.gust ?? 0, live.gust);
+    if (live.vis != null) w.vis = live.vis;
+    if (live.rain10 > 0) {
+      w.rainPeak = Math.max(w.rainPeak, live.rain10 * 3);
+      w.rain = Math.max(w.rain, w.rainPeak);
+    }
+  }
+  return w;
+}

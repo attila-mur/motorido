@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { makePlan } from '../public/js/plan.js';
+import { HOUR, applyMeasuredRain, buildSeries, nearbyStations, simulateRoad, simulateSoil } from '../public/js/series.js';
+
+const place = { lat: 47.5, lon: 19, elevation: 120 };
+const hours = (n, make = () => ({})) => Array.from({ length: n }, (_, i) => ({ t: i * HOUR, rain: 0, et0: 0.02, soil: 0.25, ...make(i) }));
+
+test('stations far away or much higher do not speak for a place', () => {
+  const met = { stations: [
+    { name: 'near', lat: 47.55, lon: 19, el: 130 },
+    { name: 'hill', lat: 47.51, lon: 19, el: 515 },
+    { name: 'far', lat: 46.2, lon: 19, el: 100 },
+  ] };
+  assert.deepEqual(nearbyStations(met, place).map((s) => s.name), ['near']);
+});
+
+test('measured hourly rain replaces the model', () => {
+  const rows = hours(48, () => ({ rain: 1 }));
+  const met = { lastHour: 40 * HOUR, hourCount: 24, days: [] };
+  applyMeasuredRain(rows, met, [{ km: 5, hourly: Array(24).fill(0), daily: [] }]);
+  assert.equal(rows[40].rain, 0);
+  assert.equal(rows[17].rain, 0);
+  assert.equal(rows[16].rain, 1);
+  assert.equal(rows[41].rain, 1, 'the forecast is left alone');
+});
+
+test('measured daily totals rescale the model and keep the sum', () => {
+  const rows = hours(48, (i) => ({ rain: i === 10 ? 2 : i === 12 ? 6 : 0 }));
+  const met = { lastHour: 47 * HOUR, hourCount: 1, days: [6 * HOUR] };
+  applyMeasuredRain(rows, met, [{ km: 5, hourly: [null], daily: [4] }]);
+  assert.equal(rows[10].rain, 1);
+  assert.equal(rows[12].rain, 3);
+});
+
+test('a road dries in hours, soil stays muddy for days', () => {
+  const rows = hours(24 * 5, (i) => ({ rain: i < 5 ? 6 : 0 }));
+  simulateRoad(rows);
+  simulateSoil(rows);
+  assert.ok(rows[5].film > 0.1);
+  assert.ok(rows[36].film < 0.1);
+  assert.ok(rows[36].mud > 12);
+  assert.ok(rows[119].mud < rows[36].mud);
+});
+
+function forecast({ rainAt = () => 0 } = {}) {
+  const base = Date.UTC(2026, 5, 1, 0) / 1000 - 2 * HOUR; // midnight in Budapest
+  const n = 24 * 10;
+  const fill = (fn) => Array.from({ length: n }, (_, i) => fn(i));
+  return { base, om: {
+    elevation: 120,
+    hourly: {
+      time: fill((i) => base + i * HOUR),
+      temperature_2m: fill(() => 21), precipitation: fill(rainAt), precipitation_probability: fill(() => 0),
+      weather_code: fill(() => 1), wind_gusts_10m: fill(() => 15), visibility: fill(() => 30000),
+      et0_fao_evapotranspiration: fill(() => 0.15), snow_depth: fill(() => 0), soil_moisture_3_to_9cm: fill(() => 0.22),
+      soil_temperature_0cm: fill(() => 20), soil_temperature_6cm: fill(() => 18), shortwave_radiation: fill(() => 500),
+    },
+    daily: {
+      sunrise: Array.from({ length: 10 }, (_, d) => base + (d * 24 + 5) * HOUR),
+      sunset: Array.from({ length: 10 }, (_, d) => base + (d * 24 + 20) * HOUR),
+    },
+  } };
+}
+
+test('a plan covers now, later today and two more days', () => {
+  const { base, om } = forecast();
+  const now = base + (7 * 24 + 9.5) * HOUR;
+  const plan = makePlan(buildSeries(om, null, place, now), 'road', { now });
+  assert.equal(plan.verdict.level, 3);
+  assert.ok(plan.laterToday);
+  assert.equal(plan.days.length, 2);
+  assert.ok(plan.days.every(Boolean));
+  assert.equal(plan.hint, null);
+});
+
+test('it suggests tomorrow when today is washed out', () => {
+  const { base, om } = forecast({ rainAt: (i) => (i >= 7 * 24 && i <= 7 * 24 + 23 ? 5 : 0) });
+  const now = base + (7 * 24 + 9.5) * HOUR;
+  const plan = makePlan(buildSeries(om, null, place, now), 'road', { now });
+  assert.equal(plan.verdict.level, 0);
+  assert.match(plan.hint, /^Jobb lesz holnap \d+ és \d+ óra között\.$/);
+});
+
+test('at night the next two days are still tomorrow and the day after', () => {
+  const { base, om } = forecast();
+  const now = base + (7 * 24 + 22) * HOUR;
+  const plan = makePlan(buildSeries(om, null, place, now), 'trail', { now });
+  assert.equal(plan.laterToday, null);
+  assert.equal(plan.days.length, 2);
+  assert.match(plan.verdict.text, /sötét/);
+});
+
+test('before sunrise it counts as dark, with today still ahead', () => {
+  const { base, om } = forecast();
+  const now = base + (7 * 24 + 1) * HOUR;
+  const plan = makePlan(buildSeries(om, null, place, now), 'road', { now });
+  assert.equal(plan.window.dark, true);
+  assert.ok(plan.laterToday);
+});
+
+test('it does not send you to a day that is bad as well', () => {
+  const { base, om } = forecast({ rainAt: (i) => (i >= 7 * 24 ? 5 : 0) });
+  const now = base + (7 * 24 + 9.5) * HOUR;
+  const plan = makePlan(buildSeries(om, null, place, now), 'road', { now });
+  assert.equal(plan.hint, 'A következő két napban sem lesz jobb.');
+});

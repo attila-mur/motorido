@@ -1,0 +1,13 @@
+{
+  "name": "motorido",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Egy mondatban megmondja, érdemes-e ma motorra ülni.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "data": "node scripts/fetch-measurements.mjs public/data/measurements.json",
+    "test": "node --test"
+  }
+}

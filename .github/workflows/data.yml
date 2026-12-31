@@ -1,0 +1,38 @@
+name: Mérések frissítése
+on:
+  schedule:
+    # HungaroMet publishes hourly data around :20, ten-minute data all the time.
+    - cron: '24,54 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/fetch-measurements.mjs', '.github/workflows/data.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/fetch-measurements.mjs "$RUNNER_TEMP/data/measurements.json"
+      # The data branch always holds a single commit, so the repo never grows.
+      - name: Publish to the data branch
+        run: |
+          cd "$RUNNER_TEMP/data"
+          git init -q -b data
+          git add measurements.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm "Measurements $(date -u +%FT%H:%MZ)"
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

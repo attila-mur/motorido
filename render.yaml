@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: motorido
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: public
+    pullRequestPreviewsEnabled: false
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /js/*
+        name: Cache-Control
+        value: no-cache
+      - path: /style.css
+        name: Cache-Control
+        value: no-cache

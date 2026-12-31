@@ -1,0 +1,194 @@
+import { loadForecast, loadMeasurements, searchPlaces } from './data.js';
+import { clock, makePlan } from './plan.js';
+import { buildSeries, distanceKm } from './series.js';
+import { soilState } from './verdict.js';
+
+const BUDAPEST = { name: 'Budapest', county: 'Budapest', lat: 47.4979, lon: 19.0402, elevation: 105 };
+const REFRESH_MS = 15 * 60 * 1000;
+const $ = (id) => document.getElementById(id);
+
+const store = {
+  get(key) { try { return JSON.parse(localStorage.getItem(`motorido:${key}`)); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(`motorido:${key}`, JSON.stringify(value)); } catch { /* private mode */ } },
+};
+
+const state = {
+  place: store.get('place') ?? BUDAPEST,
+  mode: location.hash === '#terep' ? 'trail' : location.hash === '#aszfalt' ? 'road' : store.get('mode') ?? 'road',
+  weather: null,
+  loadedAt: 0,
+};
+
+const mm = (v) => (v < 0.1 ? 'nem esett' : `${v < 10 ? v.toFixed(1).replace('.', ',') : Math.round(v)} mm`);
+const time = (t) => new Date(t * 1000).toLocaleTimeString('hu-HU', { timeZone: 'Europe/Budapest', hour: 'numeric', minute: '2-digit' });
+
+const SOIL_NAMES = { snow: 'havas', frozen: 'fagyott', deep: 'mély sár', muddy: 'sáros', damp: 'helyenként sáros', dusty: 'száraz, poros', ideal: 'jól tapad' };
+
+function facts(w, mode) {
+  const road = w.film > 0.1 ? 'vizes' : w.rain >= 0.1 ? 'még száraz' : 'száraz';
+  const rain = w.rain >= 0.1 ? mm(w.rain) : w.prob >= 20 ? `${w.prob}% esély` : 'nem várható';
+  const vis = w.vis == null ? 'nincs adat' : w.vis >= 10000 ? 'jó' : w.vis >= 1000 ? `${Math.round(w.vis / 1000)} km` : `${Math.round(w.vis / 50) * 50} m`;
+  const light = w.dark ? (w.sunrise ? `napkelte ${time(w.sunrise)}` : 'sötét') : `napnyugta ${time(w.sunset)}`;
+  return [
+    ['temp', 'Hőmérséklet', `${Math.round(w.temp)} °C`],
+    ['rain', 'Eső', rain],
+    mode === 'road' ? ['road', 'Út', road] : ['ground', 'Talaj', SOIL_NAMES[soilState(w)]],
+    [null, 'Csapadék 3 nap alatt', mm(w.rain72)],
+    ['wind', 'Széllökés', `${Math.round(w.gust ?? 0)} km/h`],
+    ['vis', 'Látótávolság', vis],
+    ['light', 'Világosság', light],
+  ];
+}
+
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+
+function render() {
+  document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+  $('place-name').textContent = state.place.name;
+  $('trail-note').hidden = state.mode !== 'trail';
+  if (!state.weather) return;
+
+  const { series, met } = state.weather;
+  const plan = makePlan(series, state.mode, { met, county: state.place.county, now: Date.now() / 1000 });
+  if (!plan) return fail();
+
+  const { verdict, window: w } = plan;
+  document.documentElement.dataset.level = verdict.level;
+  document.querySelector('.verdict').setAttribute('aria-busy', 'false');
+  $('sentence').textContent = verdict.text;
+  $('tip').textContent = verdict.tip ?? '';
+  $('hint').textContent = plan.hint ?? '';
+  $('retry').hidden = true;
+
+  const bad = new Set(verdict.factors.filter((x) => x.pen >= 10).map((x) => x.key));
+  $('facts').replaceChildren(...facts(w, state.mode).map(([key, label, value]) =>
+    el('div', { className: bad.has(key) ? 'bad' : '' }, el('dt', { textContent: label }), el('dd', { textContent: value }))));
+
+  $('alerts').replaceChildren(...plan.warnings.map((x) =>
+    el('p', { className: 'alert' }, el('strong', { textContent: `HungaroMet, ${x.active ? 'riasztás' : 'figyelmeztetés mára'}` }), x.text)));
+
+  const options = [['Ma később', plan.laterToday], ['Holnap', plan.days[0]], ['Holnapután', plan.days[1]]].filter(([, o]) => o);
+  $('days').replaceChildren(...options.map(([label, o]) =>
+    el('li', {}, el('span', { textContent: `${label}, ${clock(o.from)}–${clock(o.until)} óra` }), o.verdict.text)));
+
+  $('source').textContent = series.measuredHours && series.station
+    ? `Mért adatok ${series.station.name} állomásról és környékéről, ${time(met.observed)}-kor.`
+    : 'Most nincs friss mérés a közelből, ez modellszámítás.';
+  $('details').hidden = false;
+}
+
+function fail() {
+  delete document.documentElement.dataset.level;
+  document.querySelector('.verdict').setAttribute('aria-busy', 'false');
+  $('sentence').textContent = 'Nem értem el az időjárási adatokat.';
+  $('tip').textContent = 'Nézd meg, van-e internetkapcsolatod.';
+  $('hint').textContent = '';
+  $('retry').hidden = false;
+  $('details').hidden = true;
+}
+
+let request = 0;
+async function load() {
+  const id = ++request;
+  const { place } = state;
+  try {
+    const [om, met] = await Promise.all([loadForecast(place), loadMeasurements()]);
+    if (id !== request) return;
+    state.weather = { series: buildSeries(om, met, place, Date.now() / 1000), met };
+    state.loadedAt = Date.now();
+    render();
+  } catch (error) {
+    console.error(error);
+    if (id === request) fail();
+  }
+}
+
+function choose(place) {
+  state.place = place;
+  state.weather = null;
+  store.set('place', place);
+  $('picker').close();
+  document.querySelector('.verdict').setAttribute('aria-busy', 'true');
+  $('sentence').textContent = 'Nézem az eget…';
+  $('tip').textContent = $('hint').textContent = '';
+  $('details').hidden = true;
+  render();
+  load();
+}
+
+document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+  state.mode = b.dataset.mode;
+  store.set('mode', state.mode);
+  history.replaceState(null, '', state.mode === 'trail' ? '#terep' : '#aszfalt');
+  render();
+}));
+
+window.addEventListener('hashchange', () => {
+  state.mode = location.hash === '#terep' ? 'trail' : 'road';
+  render();
+});
+
+$('retry').addEventListener('click', load);
+$('place').addEventListener('click', () => {
+  $('search').value = '';
+  $('results').replaceChildren();
+  $('picker-note').textContent = '';
+  $('picker').showModal();
+  $('search').focus();
+});
+
+let typing;
+let lookup = 0;
+$('search').addEventListener('input', () => {
+  clearTimeout(typing);
+  const id = ++lookup;
+  const name = $('search').value.trim();
+  if (name.length < 2) return $('results').replaceChildren();
+  typing = setTimeout(async () => {
+    try {
+      const places = await searchPlaces(name);
+      if (id !== lookup) return;
+      $('picker-note').textContent = places.length ? '' : 'Nincs ilyen magyar település.';
+      $('results').replaceChildren(...places.map((p) => {
+        const b = el('button', { type: 'button' }, p.name, el('small', { textContent: p.county === p.name ? '' : p.county }));
+        b.addEventListener('click', () => choose(p));
+        return el('li', {}, b);
+      }));
+    } catch {
+      if (id === lookup) $('picker-note').textContent = 'A keresés most nem működik, próbáld újra.';
+    }
+  }, 250);
+});
+$('search').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('results').querySelector('button')?.click();
+});
+
+$('locate').addEventListener('click', () => {
+  const note = $('picker-note');
+  if (!navigator.geolocation) return void (note.textContent = 'A böngésződ nem ad helyadatot, keress rá a településre.');
+  note.textContent = 'Kereslek…';
+  navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+    const here = { lat: coords.latitude, lon: coords.longitude };
+    const met = state.weather?.met ?? (await loadMeasurements());
+    const nearest = met?.stations.map((s) => ({ s, km: distanceKm(here, s) })).sort((a, b) => a.km - b.km)[0];
+    if (nearest ? nearest.km > 40 : here.lat < 45.7 || here.lat > 48.6 || here.lon < 16.1 || here.lon > 22.9) {
+      note.textContent = 'A Motoridő csak Magyarországon működik, keress rá egy hazai településre.';
+      return;
+    }
+    choose({ ...here, name: 'Jelenlegi helyem', county: nearest?.s.county ?? null });
+  }, () => {
+    note.textContent = 'Nem kaptam helyadatot, keress rá a településre.';
+  }, { timeout: 10000, maximumAge: 600000 });
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - state.loadedAt > REFRESH_MS) load();
+});
+setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+
+render();
+load();
