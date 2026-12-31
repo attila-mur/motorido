@@ -131,7 +131,7 @@ export function applyModels(hours, models) {
     const i = index.get(h.t);
     if (i === undefined) continue;
     h.models = models.list.map((m) => Object.fromEntries(Object.entries(m).map(([key, column]) => [key, column[i] ?? null])));
-    for (const [key, combine] of [['temp', middle], ['gust', middle], ['vis', middle], ['ground', middle], ['rain', mean]]) {
+    for (const [key, combine] of [['temp', middle], ['gust', middle], ['vis', middle], ['ground', middle], ['sun', middle], ['rain', mean]]) {
       const said = present(h.models.map((m) => m[key]));
       if (said.length >= 2) h[key] = combine(said);
     }
@@ -181,7 +181,7 @@ export function buildSeries(om, met, place, now, models = null) {
     soil: col('soil_moisture_3_to_9cm', i),
     ground: col('soil_temperature_0cm', i),
     ground6: col('soil_temperature_6cm', i),
-    sun: col('shortwave_radiation', i),
+    sun: col('sunshine_duration', i),
   })).filter((h) => h.temp != null);
 
   const modelCount = applyModels(hours, models);
@@ -212,6 +212,14 @@ const values = (rows, key) => rows.map((r) => r[key]).filter((v) => v != null);
 const max = (list) => (list.length ? Math.max(...list) : null);
 const min = (list) => (list.length ? Math.min(...list) : null);
 const sum = (list) => list.reduce((a, b) => a + b, 0);
+
+/** Hours of sunshine, and their share of the daylight in the window. Hourly values cover the hour before. */
+function sunshine(rows, day, from, until) {
+  const seconds = values(rows, 'sun');
+  const light = day ? Math.max(0, Math.min(until, day.sunset) - Math.max(from, day.sunrise)) : 0;
+  if (seconds.length < rows.length) return { sunHours: null, sunShare: null };
+  return { sunHours: sum(seconds) / HOUR, sunShare: light >= HOUR / 2 ? Math.min(1, sum(seconds) / light) : null };
+}
 
 /** Everything the verdict needs to know about a ride of `length` hours. */
 export function describeWindow(series, start, { length = 3, live = null } = {}) {
@@ -246,7 +254,7 @@ export function describeWindow(series, start, { length = 3, live = null } = {}) 
     snow: max(values(rows, 'snow')) ?? 0,
     ground: min(values(rows, 'ground')),
     ground6: rows[0].ground6,
-    sun: max(values(rows, 'sun')) ?? 0,
+    ...sunshine(wetRows, day, from, until),
     rain24: past(24),
     rain72: past(72),
     rain168: past(168),

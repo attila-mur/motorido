@@ -6,7 +6,7 @@ A one-sentence answer to "should I ride today?" for motorcyclists in Hungary, wi
 
 ## How it works
 
-- **Open-Meteo** (German ICON), called from the browser: 7 past days and 3 forecast days of hourly temperature, rain, gusts, evaporation, snow, soil temperature and moisture, plus sunrise and sunset.
+- **Open-Meteo** (German ICON), called from the browser: 7 past days and 3 forecast days of hourly temperature, rain, gusts, sunshine, evaporation, snow, soil temperature and moisture, plus sunrise and sunset.
 - **AROME**, HungaroMet's own 2.5 km model for the next 48 hours (temperature, road surface temperature, gusts, rain). The GitHub Action cuts it into small map tiles. It has as much say as three other models.
 - **Six European forecasts** (German ICON, European Centre, French, British, Danish, Dutch) through Open-Meteo, called from the browser. No American model is used. Temperature, gusts and visibility use the middle value. Rain needs a majority; if fewer see it, it becomes a chance of rain. Thunder, ice, snow and fog count when a third of the models see them.
 - **HungaroMet**, collected by a scheduled GitHub Action: measured rain, wind, temperature and visibility from about 275 stations, plus official warnings per county. Measured rain replaces modelled past rain wherever a station is within 30 km, and measured temperature corrects the next hours of the forecast.

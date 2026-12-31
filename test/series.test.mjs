@@ -54,7 +54,7 @@ function forecast({ rainAt = () => 0 } = {}) {
       temperature_2m: fill(() => 21), precipitation: fill(rainAt), precipitation_probability: fill(() => 0),
       weather_code: fill(() => 1), wind_gusts_10m: fill(() => 15), visibility: fill(() => 30000),
       et0_fao_evapotranspiration: fill(() => 0.15), snow_depth: fill(() => 0), soil_moisture_3_to_9cm: fill(() => 0.22),
-      soil_temperature_0cm: fill(() => 20), soil_temperature_6cm: fill(() => 18), shortwave_radiation: fill(() => 500),
+      soil_temperature_0cm: fill(() => 20), soil_temperature_6cm: fill(() => 18), sunshine_duration: fill(() => 3600),
     },
     daily: {
       sunrise: Array.from({ length: 10 }, (_, d) => base + (d * 24 + 5) * HOUR),
@@ -172,4 +172,13 @@ test('station temperatures shift the next hours and fade out', () => {
   assert.equal(rows[10].temp, 13);
   assert.ok(rows[13].temp > 11 && rows[13].temp < 13);
   assert.ok(rows[23].temp < 10.5);
+});
+
+test('sunshine is measured against the daylight in the window', () => {
+  const { base, om } = forecast();
+  om.hourly.sunshine_duration = om.hourly.sunshine_duration.map((_, i) => (i % 24 === 20 ? 3600 : 0));
+  const at = (h) => { const now = base + (7 * 24 + h) * HOUR; return makePlan(buildSeries(om, null, place, now), 'road', { now }).window; };
+  assert.deepEqual([at(19).sunHours, at(19).sunShare], [1, 1]);
+  assert.deepEqual([at(9).sunHours, at(9).sunShare], [0, 0]);
+  assert.equal(at(22).sunShare, null);
 });

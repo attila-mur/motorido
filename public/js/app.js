@@ -43,7 +43,7 @@ function facts(w, mode) {
   const road = w.film > 0.1 ? 'vizes' : w.rain >= 0.1 ? 'még száraz' : 'száraz';
   const rain = w.rain >= 0.1 ? mm(w.rain) : w.prob >= 20 ? `${w.prob}% esély` : 'nem várható';
   const vis = w.vis == null ? 'nincs adat' : w.vis >= 10000 ? 'jó' : w.vis >= 1000 ? `${Math.round(w.vis / 1000)} km` : `${Math.round(w.vis / 50) * 50} m`;
-  const light = w.dark ? (w.sunrise ? `napkelte ${time(w.sunrise)}` : 'sötét') : `napnyugta ${time(w.sunset)}`;
+  const light = !w.dark ? ['Napnyugta', time(w.sunset)] : w.sunrise ? ['Napkelte', time(w.sunrise)] : ['Világosság', 'sötét'];
   return [
     ['temp', 'Hőmérséklet', `${Math.round(w.temp)} °C`],
     ['rain', 'Eső', rain],
@@ -51,7 +51,8 @@ function facts(w, mode) {
     [null, 'Eső 3 nap alatt', mm(w.rain72)],
     ['wind', 'Széllökés', `${Math.round(w.gust ?? 0)} km/h`],
     ['vis', 'Látótávolság', vis],
-    ['light', 'Világosság', light],
+    ['sun', 'Napsütés', w.sunHours == null ? 'nincs adat' : w.sunHours < 0.1 ? 'nincs' : `${w.sunHours.toFixed(1).replace('.', ',')} óra`],
+    ['light', ...light],
   ];
 }
 

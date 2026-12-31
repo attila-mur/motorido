@@ -4,12 +4,12 @@ const DATA = LOCAL ? 'data' : 'https://raw.githubusercontent.com/attila-mur/moto
 
 const HOURLY = ['temperature_2m', 'precipitation', 'precipitation_probability', 'weather_code', 'wind_gusts_10m', 'visibility',
   'et0_fao_evapotranspiration', 'snow_depth', 'soil_moisture_3_to_9cm', 'soil_temperature_0cm', 'soil_temperature_6cm',
-  'shortwave_radiation'];
+  'sunshine_duration'];
 
 // European forecasts only, each computed independently: German, European Centre, French, British, Danish and Dutch.
 // MET Norway is left out: over Hungary it repeats the European Centre.
 const MODELS = ['icon_seamless', 'ecmwf_ifs', 'meteofrance_seamless', 'ukmo_seamless', 'dmi_seamless', 'knmi_seamless'];
-const COMPARED = { temp: 'temperature_2m', rain: 'precipitation', gust: 'wind_gusts_10m', vis: 'visibility', code: 'weather_code' };
+const COMPARED = { temp: 'temperature_2m', rain: 'precipitation', gust: 'wind_gusts_10m', vis: 'visibility', code: 'weather_code', sun: 'sunshine_duration' };
 
 async function json(url, timeout = 12000) {
   const res = await fetch(url, { signal: AbortSignal.timeout(timeout) });

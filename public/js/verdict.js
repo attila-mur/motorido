@@ -11,6 +11,27 @@ const SNOW = [71, 73, 75, 77, 85, 86];
 /** Picks the first [limit, result] pair whose limit is above the value. */
 const below = (value, steps) => steps.find(([limit]) => value < limit)?.[1] ?? null;
 
+/** Penalty between the given [value, penalty] points, on straight lines. */
+function curve(value, points) {
+  const i = points.findIndex(([x]) => value <= x);
+  if (i === 0) return points[0][1];
+  if (i < 0) return points.at(-1)[1];
+  const [[x0, y0], [x1, y1]] = [points[i - 1], points[i]];
+  return y0 + ((value - x0) / (x1 - x0)) * (y1 - y0);
+}
+
+/** A penalty that grows smoothly, with the words for where the value falls. */
+const graded = (key, value, points, words) => {
+  const pen = curve(value, points);
+  return pen > 0 ? f(key, [pen, ...below(value, words)]) : null;
+};
+
+// Full marks only for 15 to 20 degrees, light wind and sunshine.
+function sunFactor(w) {
+  if (w.sunShare == null || w.dark) return null;
+  return graded('sun', w.sunShare, [[0, 16], [0.8, 0]], [[0.25, ['borús az idő', 'borús lesz az idő']], [Infinity, ['kevés a napsütés', 'kevés lesz a napsütés']]]);
+}
+
 /** [penalty, said about now, said about later] */
 const f = (key, parts) => parts && { key, pen: parts[0], now: parts[1], later: parts[2] };
 
@@ -20,7 +41,7 @@ function rainFactor(w, pens) {
   if (w.rainPeak >= 0.5) return f('rain', [steady, 'esik', 'esni fog']);
   if (w.rainPeak >= 0.1) return f('rain', [drizzle, 'szemerkélhet az eső', 'szemerkélhet az eső']);
   if (w.prob >= 50) return f('rain', [chance, 'eleredhet az eső', 'eleredhet az eső']);
-  if (w.prob >= 30 && chance > 10) return f('rain', [chance / 2, 'kis eséllyel eleredhet az eső', 'kis eséllyel eleredhet az eső']);
+  if (w.prob >= 30 && chance > 10) return f('rain', [chance * 0.75, 'kis eséllyel eleredhet az eső', 'kis eséllyel eleredhet az eső']);
   return null;
 }
 
@@ -32,34 +53,33 @@ function isIcy(w) {
 // Strict on purpose: the riders are fast, so grip, wind and sight have to be better than for touring.
 function roadFactors(w) {
   const out = [];
-  out.push(f('temp', below(w.temp, [
-    [0, [100, 'fagy van', 'fagy lesz']],
-    [5, [60, 'nagyon hideg van', 'nagyon hideg lesz']],
-    [10, [35, 'hideg van', 'hideg lesz']],
-    [13, [16, 'hűvös van', 'hűvös lesz']],
-    [16, [9, 'hűvös van', 'hűvös lesz']],
-    [32, null],
-    [35, [12, 'meleg van', 'meleg lesz']],
-    [38, [35, 'nagy a hőség', 'nagy lesz a hőség']],
-    [Infinity, [60, 'extrém a hőség', 'extrém lesz a hőség']],
-  ])));
+  out.push(graded('temp', w.temp, [[0, 100], [5, 60], [10, 35], [13, 16], [15, 0], [20, 0], [25, 10], [30, 24], [35, 45], [38, 65]], [
+    [0, ['fagy van', 'fagy lesz']],
+    [5, ['nagyon hideg van', 'nagyon hideg lesz']],
+    [10, ['hideg van', 'hideg lesz']],
+    [18, ['hűvös van', 'hűvös lesz']],
+    [32, ['meleg van', 'meleg lesz']],
+    [37, ['nagy a hőség', 'nagy lesz a hőség']],
+    [Infinity, ['extrém a hőség', 'extrém lesz a hőség']],
+  ]));
+  out.push(sunFactor(w));
 
-  const rain = rainFactor(w, [30, 45, 70, 100]);
+  const rain = rainFactor(w, [30, 55, 70, 100]);
   out.push(rain);
   if (any(w.codes, THUNDER)) out.push(f('thunder', [90, 'zivatar várható', 'zivatar várható']));
   if (any(w.codes, SNOW) || w.snow >= 0.01) out.push(f('snow', [100, 'havas az út', 'havas lehet az út']));
   if (isIcy(w)) out.push(f('road', [100, 'jeges lehet az út', 'jeges lehet az út']));
-  else if (w.film > 0.1 && !(rain && rain.pen >= 45)) out.push(f('road', [45, 'vizes az út', 'vizes lehet az út']));
+  else if (w.film > 0.1 && !(rain && rain.pen >= 45)) out.push(f('road', [55, 'vizes az út', 'vizes lehet az út']));
   else if (w.film > 0.04 && !(rain && rain.pen >= 45)) out.push(f('road', [25, 'nyirkos az út', 'nyirkos lehet az út']));
   else if (w.temp >= 13 && w.ground != null && w.ground < 10) out.push(f('road', [20, 'hideg az aszfalt', 'hideg lesz az aszfalt']));
 
-  out.push(f('wind', below(w.gust ?? 0, [
-    [30, null],
-    [40, [14, 'fúj a szél', 'fújni fog a szél']],
-    [50, [35, 'erős a szél', 'erős lesz a szél']],
-    [65, [65, 'viharos a szél', 'viharos lesz a szél']],
-    [Infinity, [100, 'veszélyesen erős a szél', 'veszélyesen erős lesz a szél']],
-  ])));
+  out.push(graded('wind', w.gust ?? 0, [[15, 0], [30, 14], [40, 35], [50, 65], [65, 100]], [
+    [30, ['szellős az idő', 'szellős lesz az idő']],
+    [40, ['fúj a szél', 'fújni fog a szél']],
+    [50, ['erős a szél', 'erős lesz a szél']],
+    [65, ['viharos a szél', 'viharos lesz a szél']],
+    [Infinity, ['veszélyesen erős a szél', 'veszélyesen erős lesz a szél']],
+  ]));
   out.push(f('vis', below(w.vis ?? 99999, [
     [200, [100, 'sűrű köd van', 'sűrű köd lehet']],
     [1000, [70, 'köd van', 'köd lehet']],
@@ -93,15 +113,16 @@ const SOIL = {
 
 function trailFactors(w) {
   const out = [];
-  out.push(f('temp', below(w.temp, [
-    [-8, [60, 'kemény fagy van', 'kemény fagy lesz']],
-    [0, [28, 'fagy van', 'fagy lesz']],
-    [5, [12, 'hideg van', 'hideg lesz']],
-    [27, null],
-    [32, [12, 'meleg van', 'meleg lesz']],
-    [36, [30, 'nagy a hőség', 'nagy lesz a hőség']],
-    [Infinity, [60, 'extrém a hőség', 'extrém lesz a hőség']],
-  ])));
+  out.push(graded('temp', w.temp, [[-8, 75], [0, 48], [5, 32], [10, 18], [15, 0], [20, 0], [25, 14], [30, 32], [36, 60]], [
+    [-8, ['kemény fagy van', 'kemény fagy lesz']],
+    [0, ['fagy van', 'fagy lesz']],
+    [8, ['hideg van', 'hideg lesz']],
+    [18, ['hűvös van', 'hűvös lesz']],
+    [30, ['meleg van', 'meleg lesz']],
+    [36, ['nagy a hőség', 'nagy lesz a hőség']],
+    [Infinity, ['extrém a hőség', 'extrém lesz a hőség']],
+  ]));
+  out.push(sunFactor(w));
   out.push(rainFactor(w, [10, 10, 25, 60]));
   if (any(w.codes, THUNDER)) out.push(f('thunder', [95, 'zivatar várható', 'zivatar várható']));
   if (any(w.codes, FREEZING)) out.push(f('ice', [80, 'ónos eső eshet', 'ónos eső eshet']));
@@ -110,12 +131,13 @@ function trailFactors(w) {
   if (soil && w.snow >= 0.15) soil.pen = 80;
   out.push(soil);
 
-  out.push(f('wind', below(w.gust ?? 0, [
-    [50, null],
-    [65, [15, 'erős a szél', 'erős lesz a szél']],
-    [80, [50, 'viharos a szél', 'viharos lesz a szél']],
-    [Infinity, [95, 'veszélyesen erős a szél', 'veszélyesen erős lesz a szél']],
-  ])));
+  out.push(graded('wind', w.gust ?? 0, [[15, 0], [30, 10], [50, 28], [65, 55], [80, 95]], [
+    [30, ['szellős az idő', 'szellős lesz az idő']],
+    [50, ['fúj a szél', 'fújni fog a szél']],
+    [65, ['erős a szél', 'erős lesz a szél']],
+    [80, ['viharos a szél', 'viharos lesz a szél']],
+    [Infinity, ['veszélyesen erős a szél', 'veszélyesen erős lesz a szél']],
+  ]));
   out.push(f('vis', below(w.vis ?? 99999, [
     [200, [45, 'sűrű köd van', 'sűrű köd lehet']],
     [1000, [20, 'köd van', 'köd lehet']],
@@ -157,16 +179,15 @@ function merge(factors) {
   return [...byKey.values()].sort((a, b) => b.pen - a.pen);
 }
 
-export function levelOf(score) {
-  if (score <= 13) return LEVEL.GO;
-  if (score < 50) return LEVEL.YES_BUT;
-  if (score < 80) return LEVEL.RATHER_NOT;
-  return LEVEL.NO;
-}
+/** 1 to 10. Ten is kept for days with practically nothing to complain about. */
+const barOf = (score) => (score < 5 ? 10 : Math.min(9, Math.max(1, Math.floor((100 - score) / 10))));
+
+/** The level (colour and word) follows the bar, so the two never disagree. */
+const levelOf = (bar) => (bar >= 8 ? LEVEL.GO : bar >= 5 ? LEVEL.YES_BUT : bar >= 3 ? LEVEL.RATHER_NOT : LEVEL.NO);
 
 /** Only the facts, no advice: the bar on the page already says how good it is. */
-function sentence(level, factors, mode, later) {
-  const said = factors.filter((x) => x.pen >= 10 || (level === LEVEL.GO && x.pen > 0)).slice(0, 2);
+function sentence(factors, mode, later) {
+  const said = factors.filter((x) => x.pen >= 5).slice(0, 2);
   const text = said.map((x) => (later ? x.later : x.now)).join(' és ')
     || `${later ? 'jó lesz' : 'jó'} ${mode === 'road' ? 'a tapadás' : 'a talaj'}`;
   return `${text[0].toUpperCase()}${text.slice(1)}.`;
@@ -184,13 +205,14 @@ export function assess(w, mode, { warnings = [], later = false } = {}) {
   const factors = merge([...own, ...warnings.map(warningFactor)]);
   const [worst, ...rest] = factors.map((x) => x.pen);
   const score = (worst ?? 0) + rest.reduce((a, b) => a + b, 0) / 2;
-  const level = levelOf(score);
+  const bar = barOf(score);
+  const level = levelOf(bar);
   return {
     level,
     score,
     factors,
-    text: sentence(level, factors, mode, later),
-    bar: Math.min(10, Math.max(1, Math.floor((100 - score) / 10))), // 1 to 10
-    rating: score < 5 ? 'tökéletes' : RATINGS[level],
+    text: sentence(factors, mode, later),
+    bar,
+    rating: bar === 10 ? 'tökéletes' : RATINGS[level],
   };
 }

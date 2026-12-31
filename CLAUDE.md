@@ -3,7 +3,7 @@
 Static, dependency-free site (vanilla HTML/CSS/JS) on Render. UI text is Hungarian; code and docs are English.
 
 - The verdict is the product: a "Körülmények" bar (1 to 10, with a one-word rating) and a short sentence with only the deciding facts ("Hideg van és fúj a szél."). No lead words such as "Mehet" or "Csak lazán". Tone: short, everyday Hungarian between riders.
-- Asphalt limits are strict: the riders are fast, so cold, damp or windy already lowers the verdict. Off-road stays relaxed.
+- Asphalt limits are strict: the riders are fast, so cold, damp or windy already lowers the verdict. Off-road is more relaxed about cold, damp and wind. In both modes 10/10 needs 15 to 20 degrees, light wind and sunshine; penalties grow gradually from there (`graded`).
 - European models only. Hungarian data comes first: stations correct the forecast, and AROME gets three votes (`HUNGARIAN_VOTES`).
 - `public/js/verdict.js` holds all thresholds and wording. Each factor needs a present and a future phrase.
 - `series.js`, `verdict.js` and `plan.js` stay pure: no DOM, no network, so `npm test` covers them.

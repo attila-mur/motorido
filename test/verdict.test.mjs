@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LEVEL, assess } from '../public/js/verdict.js';
 
-const day = { temp: 21, tempMin: 19, rain: 0, rainPeak: 0, prob: 0, codes: [1], gust: 20, vis: 30000, film: 0, mud: 4,
-  snow: 0, ground: 20, ground6: 18, sun: 600, rain24: 0, rain72: 0, rain168: 0, dark: false, daylightLeft: 8 };
+const day = { temp: 18, tempMin: 16, rain: 0, rainPeak: 0, prob: 0, codes: [1], gust: 14, vis: 30000, film: 0, mud: 4,
+  snow: 0, ground: 20, ground6: 18, sunHours: 3, sunShare: 1, rain24: 0, rain72: 0, rain168: 0, dark: false, daylightLeft: 8 };
 const both = (over, opts) => ['road', 'trail'].map((m) => assess({ ...day, ...over }, m, opts));
 
 test('a perfect day is a go on both', () => {
@@ -34,7 +34,7 @@ test('ice on the road is a no, whatever else is fine', () => {
 });
 
 test('cold but dry asphalt is not called icy', () => {
-  const [road] = both({ temp: 5, tempMin: 0, ground: -1, film: 0 });
+  const [road] = both({ temp: 8, tempMin: 0, ground: -1, film: 0 });
   assert.equal(road.level, LEVEL.YES_BUT);
   assert.equal(road.text, 'Hideg van.');
 });
@@ -73,13 +73,19 @@ test('the bar shrinks as conditions get worse', () => {
   assert.equal(new Set(bars).size, 5);
 });
 
+test('ten is only for 15 to 20 degrees, light wind and sun', () => {
+  for (const temp of [15, 18, 20]) for (const v of both({ temp })) assert.equal(v.bar, 10);
+  for (const over of [{ temp: 12 }, { temp: 24 }, { gust: 28 }, { sunShare: 0.2 }]) for (const v of both(over)) assert.ok(v.bar < 10, JSON.stringify(over));
+  for (const v of both({ temp: 9, gust: 27, sunShare: 0 })) assert.ok(v.bar <= 6, String(v.bar));
+});
+
 test('asphalt is judged strictly', () => {
   const level = (over) => assess({ ...day, ...over }, 'road').level;
-  assert.equal(level({ temp: 18, gust: 25 }), LEVEL.GO);
-  for (const over of [{ temp: 12 }, { temp: 14, ground: 7 }, { gust: 38 }, { film: 0.06 }, { film: 0.3 }, { prob: 40 }, { rainPeak: 0.2 }]) {
+  assert.equal(level({ gust: 25 }), LEVEL.GO);
+  for (const over of [{ temp: 12 }, { temp: 14, ground: 7 }, { gust: 38 }, { film: 0.06 }, { prob: 40 }]) {
     assert.equal(level(over), LEVEL.YES_BUT, JSON.stringify(over));
   }
-  for (const over of [{ temp: 4 }, { rainPeak: 1 }, { gust: 60 }, { vis: 800 }]) assert.equal(level(over), LEVEL.RATHER_NOT, JSON.stringify(over));
+  for (const over of [{ temp: 4 }, { film: 0.3 }, { rainPeak: 0.2 }, { rainPeak: 1 }, { gust: 48 }, { vis: 800 }]) assert.equal(level(over), LEVEL.RATHER_NOT, JSON.stringify(over));
 });
 
 test('every combination gives one clean sentence', () => {
