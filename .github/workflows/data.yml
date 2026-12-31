@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/fetch-measurements.mjs', '.github/workflows/data.yml']
+    paths: ['scripts/fetch-*.mjs', 'scripts/netcdf.mjs', '.github/workflows/data.yml']
 
 permissions:
   contents: write
@@ -18,19 +18,25 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Start from the published files, so an unchanged AROME run is not downloaded again.
+      - name: Load the published data
+        run: git clone -q --depth 1 -b data "https://github.com/${GITHUB_REPOSITORY}.git" "$RUNNER_TEMP/data" && rm -rf "$RUNNER_TEMP/data/.git" || mkdir -p "$RUNNER_TEMP/data"
+      - name: Hungarian forecast (new run every six hours)
+        run: node scripts/fetch-arome.mjs "$RUNNER_TEMP/data/arome"
+        continue-on-error: true
       - run: node scripts/fetch-measurements.mjs "$RUNNER_TEMP/data/measurements.json"
       # The data branch always holds a single commit, so the repo never grows.
       - name: Publish to the data branch
         run: |
           cd "$RUNNER_TEMP/data"
           git init -q -b data
-          git add measurements.json
+          git add .
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -qm "Measurements $(date -u +%FT%H:%MZ)"
           git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data

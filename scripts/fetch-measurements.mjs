@@ -9,7 +9,7 @@ const BASE = 'https://odp.met.hu/weather';
 const SYNOP = `${BASE}/weather_reports/synoptic/hungary`;
 const HOURS = 24;
 
-async function get(url, tries = 3) {
+export async function get(url, tries = 3) {
   for (let i = 1; ; i++) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
@@ -32,7 +32,7 @@ export function unzip(buf) {
   const local = buf.readUInt32LE(dir + 42);
   const from = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
   const data = buf.subarray(from, from + size);
-  return (method === 0 ? data : inflateRawSync(data)).toString('utf8');
+  return method === 0 ? data : inflateRawSync(data);
 }
 
 /** Semicolon separated, space padded, -999 means missing. */
@@ -73,7 +73,7 @@ const COUNTIES = ['', 'Budapest', 'Baranya', 'Bács-Kiskun', 'Békés', 'Borsod-
   'Győr-Moson-Sopron', 'Hajdú-Bihar', 'Heves', 'Komárom-Esztergom', 'Nógrád', 'Pest', 'Somogy', 'Szabolcs-Szatmár-Bereg',
   'Jász-Nagykun-Szolnok', 'Tolna', 'Vas', 'Veszprém', 'Zala'];
 
-async function listing(url, pattern) {
+export async function listing(url, pattern) {
   const html = (await get(url)).toString('latin1');
   return [...new Set([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]).filter((n) => pattern.test(n)))].sort();
 }
@@ -82,7 +82,7 @@ async function listing(url, pattern) {
 async function tables(urls) {
   const out = [];
   for (let i = 0; i < urls.length; i += 4) {
-    const part = await Promise.allSettled(urls.slice(i, i + 4).map(async (u) => parseTable(unzip(await get(u)))));
+    const part = await Promise.allSettled(urls.slice(i, i + 4).map(async (u) => parseTable(unzip(await get(u)).toString('utf8'))));
     part.forEach((p, j) => (p.status === 'fulfilled' ? out.push(p.value) : console.warn('skipped', urls[i + j], p.reason.message)));
   }
   return out;
@@ -90,7 +90,7 @@ async function tables(urls) {
 
 async function warnings(kind) {
   const names = await listing(`${BASE}/warnings/${kind}/`, /\.xml\.zip$/);
-  return names.length ? parseWarnings(unzip(await get(`${BASE}/warnings/${kind}/${names.at(-1)}`))) : [];
+  return names.length ? parseWarnings(unzip(await get(`${BASE}/warnings/${kind}/${names.at(-1)}`)).toString('utf8')) : [];
 }
 
 export function combine({ meta, tenMinutes, hourly, daily, alerts, generated }) {
@@ -150,7 +150,7 @@ async function main(out) {
     get(`${SYNOP}/10_minutes/station_meta_auto.csv`).then((b) => parseTable(b.toString('utf8'))),
     listing(`${SYNOP}/hourly/csv/`, /^HABP_1H_SYNOP_\d+\.csv\.zip$/),
     listing(`${SYNOP}/daily/csv/`, /^HABP_1D_\d+\.csv\.zip$/),
-    get(`${SYNOP}/10_minutes/csv/HABP_10M_SYNOP_LATEST.csv.zip`).then((b) => parseTable(unzip(b))),
+    get(`${SYNOP}/10_minutes/csv/HABP_10M_SYNOP_LATEST.csv.zip`).then((b) => parseTable(unzip(b).toString('utf8'))),
     warnings('wahx'),
     warnings('wbhx'),
     warnings('wchx'),

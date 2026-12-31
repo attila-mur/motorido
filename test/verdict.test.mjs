@@ -9,21 +9,21 @@ const both = (over, opts) => ['road', 'trail'].map((m) => assess({ ...day, ...ov
 test('a perfect day is a go on both', () => {
   const [road, trail] = both({});
   assert.equal(road.level, LEVEL.GO);
-  assert.equal(road.text, 'Irány az út, ideális motoros idő van.');
-  assert.equal(trail.text, 'Irány a terep, jó a talaj.');
+  assert.equal(road.text, 'Tökéletes, jó a tapadás.');
+  assert.equal(trail.text, 'Tökéletes, jó a talaj.');
 });
 
 test('deep mud after rainy days: fine on asphalt, a "but" off-road', () => {
   const [road, trail] = both({ mud: 30, rain72: 45 });
   assert.equal(road.level, LEVEL.GO);
   assert.equal(trail.level, LEVEL.YES_BUT);
-  assert.equal(trail.text, 'Jó terepezni, de mély sárra számíts.');
+  assert.equal(trail.text, 'Mehet, de mély a sár.');
 });
 
 test('steady rain hurts the road more than the trail', () => {
   const [road, trail] = both({ rain: 3, rainPeak: 1.2, film: 0.8 });
   assert.ok(road.score > trail.score);
-  assert.equal(road.level, LEVEL.YES_BUT);
+  assert.equal(road.level, LEVEL.RATHER_NOT);
   assert.ok(!road.factors.some((x) => x.key === 'road'), 'rain already implies a wet road');
 });
 
@@ -36,7 +36,7 @@ test('ice on the road is a no, whatever else is fine', () => {
 test('cold but dry asphalt is not called icy', () => {
   const [road] = both({ temp: 5, tempMin: 0, ground: -1, film: 0 });
   assert.equal(road.level, LEVEL.YES_BUT);
-  assert.equal(road.text, 'Mehetsz, de hideg van.');
+  assert.equal(road.text, 'Csak lazán: hideg van.');
 });
 
 test('thunderstorm and storm gusts are a no on both', () => {
@@ -44,7 +44,7 @@ test('thunderstorm and storm gusts are a no on both', () => {
   for (const v of both({ gust: 90 })) assert.equal(v.level, LEVEL.NO);
 });
 
-test('darkness is a small minus on road, a big one off-road', () => {
+test('darkness is a minus on road, a big one off-road', () => {
   const [road, trail] = both({ dark: true, daylightLeft: 0 });
   assert.equal(road.level, LEVEL.YES_BUT);
   assert.equal(trail.level, LEVEL.RATHER_NOT);
@@ -58,11 +58,20 @@ test('dense fog is worse on the road', () => {
 
 test('official warnings count, active ones more, and never twice', () => {
   const w = { event: 'b', level: 2, text: 'Viharos szél.' };
-  const outlook = assess({ ...day, gust: 50 }, 'road', { warnings: [w] });
-  const active = assess({ ...day, gust: 50 }, 'road', { warnings: [{ ...w, active: true }] });
+  const outlook = assess({ ...day, gust: 42 }, 'road', { warnings: [w] });
+  const active = assess({ ...day, gust: 42 }, 'road', { warnings: [{ ...w, active: true }] });
   assert.ok(active.score > outlook.score);
   assert.equal(outlook.factors.filter((x) => x.key === 'wind').length, 1);
   assert.equal(assess(day, 'road', { warnings: [{ event: 'x', level: 3 }] }).level, LEVEL.GO);
+});
+
+test('asphalt is judged strictly', () => {
+  const level = (over) => assess({ ...day, ...over }, 'road').level;
+  assert.equal(level({ temp: 18, gust: 25 }), LEVEL.GO);
+  for (const over of [{ temp: 12 }, { temp: 14, ground: 7 }, { gust: 38 }, { film: 0.06 }, { film: 0.3 }, { prob: 40 }, { rainPeak: 0.2 }]) {
+    assert.equal(level(over), LEVEL.YES_BUT, JSON.stringify(over));
+  }
+  for (const over of [{ temp: 4 }, { rainPeak: 1 }, { gust: 60 }, { vis: 800 }]) assert.equal(level(over), LEVEL.RATHER_NOT, JSON.stringify(over));
 });
 
 test('every combination gives one clean sentence', () => {

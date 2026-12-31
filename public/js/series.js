@@ -5,6 +5,8 @@ export const HOUR = 3600;
 const RAIN_RADIUS_KM = 30;
 const MAX_ELEVATION_GAP_M = 250;
 const FRESH_SECONDS = 90 * 60;
+const HUNGARIAN_VOTES = 3; // the local model counts as much as three others
+const CORRECT_SECONDS = 5 * HOUR;
 
 export function distanceKm(a, b) {
   const rad = Math.PI / 180;
@@ -99,6 +101,28 @@ const mean = (list) => {
 /** Middle value; of two middle values the lower one, so rain needs a majority. */
 const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor((list.length - 1) / 2)];
 
+/** Lines up the Hungarian model with the others and gives it more votes. */
+export function joinModels(models, hungarian) {
+  if (!hungarian) return models;
+  const { start, ...columns } = hungarian;
+  const time = models?.time ?? columns.temp.map((_, i) => start + i * HOUR);
+  const local = Object.fromEntries(Object.entries(columns).map(([key, column]) => [key, time.map((t) => column[(t - start) / HOUR] ?? null)]));
+  return { time, list: [...(models?.list ?? []), ...Array(HUNGARIAN_VOTES).fill(local)] };
+}
+
+/** Shifts the forecast towards what Hungarian stations measured. The shift fades out over the next hours. */
+export function correctTemperature(hours, met, stations, elevation) {
+  const age = (h) => (h.t - met.observed) / HOUR;
+  const near = hours.find((h) => Math.abs(age(h)) <= 0.5);
+  if (!near) return 0;
+  // Air cools about 0.65 degrees every 100 m up.
+  const measured = blend(stations, (s) => (s.temp == null ? null : s.temp + (elevation == null ? 0 : (s.el - elevation) * 0.0065)));
+  if (measured == null) return 0;
+  const shift = measured - near.temp;
+  for (const h of hours) if (age(h) >= -0.5) h.temp += shift * Math.exp(-Math.max(0, age(h)) / 6);
+  return shift;
+}
+
 /** Replaces the single forecast by what the models say together. One outlier cannot swing it. */
 export function applyModels(hours, models) {
   if (!models?.list.length) return 0;
@@ -107,7 +131,7 @@ export function applyModels(hours, models) {
     const i = index.get(h.t);
     if (i === undefined) continue;
     h.models = models.list.map((m) => Object.fromEntries(Object.entries(m).map(([key, column]) => [key, column[i] ?? null])));
-    for (const [key, combine] of [['temp', middle], ['gust', middle], ['vis', middle], ['rain', mean]]) {
+    for (const [key, combine] of [['temp', middle], ['gust', middle], ['vis', middle], ['ground', middle], ['rain', mean]]) {
       const said = present(h.models.map((m) => m[key]));
       if (said.length >= 2) h[key] = combine(said);
     }
@@ -129,7 +153,9 @@ function agree(rows, wetRows) {
   const total = (run) => run.rain.reduce((a, b) => a + b, 0);
   const codes = KINDS.flatMap((kind) => {
     const seen = runs.map((run) => run.codes.find((c) => kind.includes(c))).filter((c) => c !== undefined);
-    return seen.length >= Math.ceil(runs.length / 3) ? [seen[0]] : [];
+    // The Hungarian model has no weather type, so it does not vote here.
+    const voters = runs.filter((run) => run.codes.length).length;
+    return seen.length && seen.length >= Math.ceil(voters / 3) ? [seen[0]] : [];
   });
   return {
     rain: middle(runs.map(total)),
@@ -162,13 +188,14 @@ export function buildSeries(om, met, place, now, models = null) {
   const at = { ...place, elevation: place.elevation ?? om.elevation };
   const stations = nearbyStations(met, at);
   const measuredHours = applyMeasuredRain(hours, met, stations);
+  if (met && now - met.observed < CORRECT_SECONDS) correctTemperature(hours, met, stations, at.elevation);
   simulateRoad(hours);
   simulateSoil(hours);
 
   const live = {};
   if (met && now - met.observed < FRESH_SECONDS && now >= met.observed - HOUR) {
     const first = (key) => stations.find((s) => s[key] != null);
-    for (const key of ['temp', 'gust', 'vis', 'rain10']) live[key] = first(key)?.[key] ?? null;
+    for (const key of ['gust', 'vis', 'rain10']) live[key] = first(key)?.[key] ?? null;
   }
 
   return {
@@ -241,10 +268,6 @@ export function describeWindow(series, start, { length = 3, live = null } = {}) 
   if (w.codes.some((c) => c === 45 || c === 48)) w.vis = Math.min(w.vis ?? 800, 800);
 
   if (live) {
-    if (live.temp != null) {
-      w.temp += (live.temp - rows[0].temp) / 2;
-      w.tempMin = Math.min(w.tempMin, live.temp);
-    }
     if (live.gust != null) w.gust = Math.max(w.gust ?? 0, live.gust);
     if (live.vis != null) w.vis = live.vis;
     if (live.rain10 > 0) {

@@ -6,9 +6,10 @@ A one-sentence answer to "should I ride today?" for motorcyclists in Hungary, wi
 
 ## How it works
 
-- **Open-Meteo**, called from the browser: 7 past days and 3 forecast days of hourly temperature, rain, gusts, visibility, evaporation, snow, soil temperature and moisture, plus sunrise and sunset.
-- **Six independent forecasts** (German ICON, European ECMWF, French ARPEGE/AROME, British UKMO, Danish DMI, American GFS), also through Open-Meteo and called from the browser. Temperature, gusts and visibility use the middle value. Rain needs a majority; if fewer see it, it becomes a chance of rain. Thunder, ice, snow and fog count when a third of the models see them.
-- **HungaroMet**, collected by a scheduled GitHub Action: measured rain, wind, temperature and visibility from about 275 stations, plus official warnings per county. Measured rain replaces modelled past rain wherever a station is within 30 km.
+- **Open-Meteo** (German ICON), called from the browser: 7 past days and 3 forecast days of hourly temperature, rain, gusts, evaporation, snow, soil temperature and moisture, plus sunrise and sunset.
+- **AROME**, HungaroMet's own 2.5 km model for the next 48 hours (temperature, road surface temperature, gusts, rain). The GitHub Action cuts it into small map tiles. It has as much say as three other models.
+- **Six European forecasts** (German ICON, European Centre, French, British, Danish, Dutch) through Open-Meteo, called from the browser. No American model is used. Temperature, gusts and visibility use the middle value. Rain needs a majority; if fewer see it, it becomes a chance of rain. Thunder, ice, snow and fog count when a third of the models see them.
+- **HungaroMet**, collected by a scheduled GitHub Action: measured rain, wind, temperature and visibility from about 275 stations, plus official warnings per county. Measured rain replaces modelled past rain wherever a station is within 30 km, and measured temperature corrects the next hours of the forecast.
 - Two small simulations run on that rain: a water film on asphalt that dries in hours, and water in the topsoil that takes days to drain.
 - Every factor gets a penalty, different for road and off-road. The worst counts in full, the rest by half, and the total picks one of four levels. The top one or two factors become the sentence.
 

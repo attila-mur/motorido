@@ -1,6 +1,6 @@
-import { loadForecast, loadMeasurements, loadModels, searchPlaces } from './data.js';
+import { loadForecast, loadHungarian, loadMeasurements, loadModels, searchPlaces } from './data.js';
 import { clock, makePlan } from './plan.js';
-import { buildSeries, distanceKm } from './series.js';
+import { buildSeries, distanceKm, joinModels } from './series.js';
 import { filmControls } from './film.js';
 import { soilState } from './verdict.js';
 
@@ -25,7 +25,7 @@ const mm = (v) => (v < 0.1 ? 'nem esett' : `${v < 10 ? v.toFixed(1).replace('.',
 const time = (t) => new Date(t * 1000).toLocaleTimeString('hu-HU', { timeZone: 'Europe/Budapest', hour: 'numeric', minute: '2-digit' });
 
 /** Stops short word pairs from being split across lines. */
-const keepTogether = (text) => text.replace('hagyd ki', 'hagyd\u00a0ki').replace(/ az (?=\p{L}+)/gu, ' az\u00a0');
+const keepTogether = (text) => text.replace(/ az (?=\p{L}+)/gu, ' az\u00a0');
 
 /** The verdict itself gets the flag colour, the reasons follow in white. */
 function say(text) {
@@ -65,7 +65,7 @@ function render() {
   film.show(state.mode);
   if (!state.weather) return;
 
-  const { series, met } = state.weather;
+  const { series, met, forecasts } = state.weather;
   const plan = makePlan(series, state.mode, { met, county: state.place.county, now: Date.now() / 1000 });
   if (!plan) return fail();
 
@@ -94,7 +94,7 @@ function render() {
   $('source').textContent = series.measuredHours && series.station
     ? `Mért adatok ${series.station.name} állomásról és környékéről, ${time(met.observed)}-kor.`
     : 'Most nincs friss mérés a közelből, ez modellszámítás.';
-  $('models').textContent = series.modelCount > 1 ? `${series.modelCount} független előrejelzés összevetve.` : '';
+  $('models').textContent = forecasts.length ? `Előrejelzés: ${forecasts.join(' és ')}.` : '';
   $('details').hidden = false;
 }
 
@@ -113,9 +113,9 @@ async function load() {
   const id = ++request;
   const { place } = state;
   try {
-    const [om, met, models] = await Promise.all([loadForecast(place), loadMeasurements(), loadModels(place)]);
+    const [om, met, models, hungarian] = await Promise.all([loadForecast(place), loadMeasurements(), loadModels(place), loadHungarian(place)]);
     if (id !== request) return;
-    state.weather = { series: buildSeries(om, met, place, Date.now() / 1000, models), met };
+    state.weather = { series: buildSeries(om, met, place, Date.now() / 1000, joinModels(models, hungarian)), met, forecasts: [hungarian && 'a magyar AROME', models && `${models.list.length} európai modell`].filter(Boolean) };
     state.loadedAt = Date.now();
     render();
   } catch (error) {
@@ -131,7 +131,7 @@ function choose(place) {
   $('picker').close();
   delete document.documentElement.dataset.level;
   document.querySelector('.verdict').setAttribute('aria-busy', 'true');
-  say('Nézem az eget…');
+  say('Egy pillanat…');
   $('tip').textContent = $('hint').textContent = '';
   $('details').hidden = true;
   render();

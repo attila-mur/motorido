@@ -12,20 +12,21 @@ const SNOW = [71, 73, 75, 77, 85, 86];
 const below = (value, steps) => steps.find(([limit]) => value < limit)?.[1] ?? null;
 
 /** [penalty, said about now, said about later, advice] */
-const f = (key, parts) => parts && { key, pen: parts[0], now: parts[1], later: parts[2], tip: parts[3] };
+const f = (key, parts) => parts && { key, pen: parts[0], now: parts[1], later: parts[2], tip: parts[3] ?? null };
 
-const COLD = 'Öltözz rétegesen, a menetszéltől jóval hidegebbnek érzed majd.';
-const HEAT = 'Vigyél vizet, és tarts több pihenőt.';
+const COLD = 'Hideg aszfalton a gumi is lassan melegszik, kevés a tapadás.';
+const HEAT = 'Vigyél vizet.';
 const GRIP = 'Hagyj nagyobb követési távolságot, és óvatosan a felfestéseken.';
-const FOG = 'Láthatósági mellény, tompított fény, kisebb tempó.';
+const FOG = 'Csak annyira gyorsan, hogy a belátott úton meg tudj állni.';
 const GUST = 'Hídon és erdősáv után oldalról kaphat el a szél.';
 
 function rainFactor(w, pens, tip = null) {
-  const [drizzle, steady, heavy] = pens;
+  const [chance, drizzle, steady, heavy] = pens;
   if (w.rainPeak >= 4 || w.rain >= 8) return f('rain', [heavy, 'szakad az eső', 'szakadni fog az eső', tip]);
-  if (w.rainPeak >= 0.5) return f('rain', [steady, 'esős az idő', 'esni fog', tip]);
+  if (w.rainPeak >= 0.5) return f('rain', [steady, 'esik', 'esni fog', tip]);
   if (w.rainPeak >= 0.1) return f('rain', [drizzle, 'szemerkélhet az eső', 'szemerkélhet az eső', tip]);
-  if (w.prob >= 50) return f('rain', [10, 'eleredhet az eső', 'eleredhet az eső', tip]);
+  if (w.prob >= 50) return f('rain', [chance, 'eleredhet az eső', 'eleredhet az eső', tip]);
+  if (w.prob >= 30 && chance > 10) return f('rain', [chance / 2, 'kis eséllyel eleredhet az eső', 'kis eséllyel eleredhet az eső', tip]);
   return null;
 }
 
@@ -34,41 +35,45 @@ function isIcy(w) {
   return any(w.codes, FREEZING) || (w.film > 0.05 && w.tempMin <= 1.5 && ground <= 0.5);
 }
 
+// Strict on purpose: the riders are fast, so grip, wind and sight have to be better than for touring.
 function roadFactors(w) {
   const out = [];
   out.push(f('temp', below(w.temp, [
-    [-3, [90, 'fagy van', 'fagy lesz', COLD]],
-    [3, [55, 'nagyon hideg van', 'nagyon hideg lesz', COLD]],
-    [8, [30, 'hideg van', 'hideg lesz', COLD]],
-    [12, [12, 'hűvös van', 'hűvös lesz', COLD]],
-    [30, null],
+    [0, [100, 'fagy van', 'fagy lesz', COLD]],
+    [5, [60, 'nagyon hideg van', 'nagyon hideg lesz', COLD]],
+    [10, [35, 'hideg van', 'hideg lesz', COLD]],
+    [13, [16, 'hűvös van', 'hűvös lesz', COLD]],
+    [16, [9, 'hűvös van', 'hűvös lesz', COLD]],
+    [32, null],
     [35, [12, 'meleg van', 'meleg lesz', HEAT]],
-    [38, [30, 'nagy a hőség', 'nagy lesz a hőség', HEAT]],
-    [Infinity, [55, 'extrém a hőség', 'extrém lesz a hőség', HEAT]],
+    [38, [35, 'nagy a hőség', 'nagy lesz a hőség', HEAT]],
+    [Infinity, [60, 'extrém a hőség', 'extrém lesz a hőség', HEAT]],
   ])));
 
-  const rain = rainFactor(w, [25, 45, 85], GRIP);
+  const rain = rainFactor(w, [30, 45, 70, 100], GRIP);
   out.push(rain);
   if (any(w.codes, THUNDER)) out.push(f('thunder', [90, 'zivatar várható', 'zivatar várható', 'Zivatarban állj meg fedett helyen, ne fa alatt.']));
   if (any(w.codes, SNOW) || w.snow >= 0.01) out.push(f('snow', [100, 'havas az út', 'havas lehet az út', 'Várd meg, amíg letakarítják és felszárad.']));
   if (isIcy(w)) out.push(f('road', [100, 'jeges lehet az út', 'jeges lehet az út', 'Hídon és árnyékban fagy le leghamarabb.']));
-  else if (w.film > 0.1 && !(rain && rain.pen > 10)) out.push(f('road', [18, 'vizes az út', 'vizes lehet az út', GRIP]));
+  else if (w.film > 0.1 && !(rain && rain.pen >= 45)) out.push(f('road', [45, 'vizes az út', 'vizes lehet az út', GRIP]));
+  else if (w.film > 0.04 && !(rain && rain.pen >= 45)) out.push(f('road', [25, 'nyirkos az út', 'nyirkos lehet az út', GRIP]));
+  else if (w.temp >= 13 && w.ground != null && w.ground < 10) out.push(f('road', [20, 'hideg az aszfalt', 'hideg lesz az aszfalt', COLD]));
 
   out.push(f('wind', below(w.gust ?? 0, [
-    [35, null],
-    [45, [12, 'szeles az idő', 'szeles lesz az idő', GUST]],
-    [60, [30, 'erős a szél', 'erős lesz a szél', GUST]],
-    [80, [60, 'viharos a szél', 'viharos lesz a szél', GUST]],
+    [30, null],
+    [40, [14, 'fúj a szél', 'fújni fog a szél', GUST]],
+    [50, [35, 'erős a szél', 'erős lesz a szél', GUST]],
+    [65, [65, 'viharos a szél', 'viharos lesz a szél', GUST]],
     [Infinity, [100, 'veszélyesen erős a szél', 'veszélyesen erős lesz a szél', GUST]],
   ])));
   out.push(f('vis', below(w.vis ?? 99999, [
-    [200, [90, 'sűrű köd van', 'sűrű köd lehet', FOG]],
-    [1000, [45, 'köd van', 'köd lehet', FOG]],
-    [3000, [12, 'párás a levegő', 'párás lesz a levegő', FOG]],
+    [200, [100, 'sűrű köd van', 'sűrű köd lehet', FOG]],
+    [1000, [70, 'köd van', 'köd lehet', FOG]],
+    [3000, [30, 'párás a levegő', 'párás lesz a levegő', FOG]],
     [Infinity, null],
   ])));
-  if (w.dark) out.push(f('light', [20, 'sötét van', 'sötét lesz', 'Sötétben a vadak is mozognak, lassíts erdős szakaszon.']));
-  else if (w.daylightLeft < 1.5) out.push(f('light', [12, 'hamar sötétedik', 'hamar sötétedik', 'Tervezd úgy, hogy világosban hazaérj.']));
+  if (w.dark) out.push(f('light', [40, 'sötét van', 'sötét lesz', 'Ilyenkor mozognak a vadak is.']));
+  else if (w.daylightLeft < 1.5) out.push(f('light', [14, 'hamar sötétedik', 'hamar sötétedik', 'Napnyugta után gyorsan hűl az aszfalt.']));
   return out;
 }
 
@@ -96,15 +101,15 @@ const SOIL = {
 function trailFactors(w) {
   const out = [];
   out.push(f('temp', below(w.temp, [
-    [-8, [60, 'kemény fagy van', 'kemény fagy lesz', COLD]],
-    [0, [28, 'fagy van', 'fagy lesz', COLD]],
-    [5, [12, 'hideg van', 'hideg lesz', COLD]],
+    [-8, [60, 'kemény fagy van', 'kemény fagy lesz']],
+    [0, [28, 'fagy van', 'fagy lesz']],
+    [5, [12, 'hideg van', 'hideg lesz']],
     [27, null],
     [32, [12, 'meleg van', 'meleg lesz', HEAT]],
     [36, [30, 'nagy a hőség', 'nagy lesz a hőség', HEAT]],
     [Infinity, [60, 'extrém a hőség', 'extrém lesz a hőség', HEAT]],
   ])));
-  out.push(rainFactor(w, [10, 25, 60]));
+  out.push(rainFactor(w, [10, 10, 25, 60]));
   if (any(w.codes, THUNDER)) out.push(f('thunder', [95, 'zivatar várható', 'zivatar várható', 'Nyílt terepen a villám a legnagyobb veszély.']));
   if (any(w.codes, FREEZING)) out.push(f('ice', [80, 'ónos eső eshet', 'ónos eső eshet', 'Ilyenkor odáig is veszélyes eljutni.']));
 
@@ -123,8 +128,8 @@ function trailFactors(w) {
     [1000, [20, 'köd van', 'köd lehet', FOG]],
     [Infinity, null],
   ])));
-  if (w.dark) out.push(f('light', [70, 'sötét van', 'sötét lesz', 'Terepre világosban indulj.']));
-  else if (w.daylightLeft < 2) out.push(f('light', [25, 'hamar sötétedik', 'hamar sötétedik', 'Tervezd úgy, hogy világosban kiérj a terepről.']));
+  if (w.dark) out.push(f('light', [70, 'sötét van', 'sötét lesz']));
+  else if (w.daylightLeft < 2) out.push(f('light', [25, 'hamar sötétedik', 'hamar sötétedik']));
   return out;
 }
 
@@ -172,19 +177,13 @@ function sentence(level, factors, w, mode, later) {
   const list = said.map((x) => (later ? x.later : x.now)).join(' és ');
 
   if (level === LEVEL.GO) {
-    const start = road ? 'Irány az út' : 'Irány a terep';
-    if (list) return `${start}, csak ${said[0][later ? 'later' : 'now']}.`;
-    if (!road) return `${start}, ${later ? 'jó lesz' : 'jó'} a talaj.`;
-    const great = w.sun > 250 && w.temp >= 17 && w.temp <= 28;
-    return `${start}, ${great ? 'ideális' : 'jó'} motoros idő ${later ? 'lesz' : 'van'}.`;
+    if (list) return `Mehet, csak ${said[0][later ? 'later' : 'now']}.`;
+    const start = w.temp >= 16 && w.temp <= 28 && !w.dark ? 'Tökéletes' : 'Mehet';
+    return `${start}, ${later ? 'jó lesz' : 'jó'} ${road ? 'a tapadás' : 'a talaj'}.`;
   }
-  if (level === LEVEL.YES_BUT) {
-    const start = road ? 'Mehetsz' : later ? 'Jó lesz terepezni' : 'Jó terepezni';
-    const deep = said.length === 1 && said[0].key === 'ground' && soilState(w) === 'deep';
-    return `${start}, de ${deep ? 'mély sárra számíts' : list}.`;
-  }
-  if (level === LEVEL.RATHER_NOT) return `Inkább hagyd ki: ${list}.`;
-  return `${road ? 'Ne ülj motorra' : 'Ne menj terepre'}: ${list}.`;
+  if (level === LEVEL.YES_BUT) return road ? `Csak lazán: ${list}.` : `Mehet, de ${list}.`;
+  if (level === LEVEL.RATHER_NOT) return `Nem éri meg: ${list}.`;
+  return `Felejtős: ${list}.`;
 }
 
 /**

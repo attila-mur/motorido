@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { makePlan } from '../public/js/plan.js';
-import { HOUR, applyMeasuredRain, buildSeries, nearbyStations, simulateRoad, simulateSoil } from '../public/js/series.js';
+import { HOUR, applyMeasuredRain, buildSeries, correctTemperature, joinModels, nearbyStations, simulateRoad, simulateSoil } from '../public/js/series.js';
 
 const place = { lat: 47.5, lon: 19, elevation: 120 };
 const hours = (n, make = () => ({})) => Array.from({ length: n }, (_, i) => ({ t: i * HOUR, rain: 0, et0: 0.02, soil: 0.25, ...make(i) }));
@@ -130,7 +130,7 @@ test('one model alone cannot spoil the verdict', () => {
 test('rain in most models counts, even if they disagree on the hour', () => {
   const plan = planWith((k, i) => (k < 4 && i === 7 * 24 + 10 + (k % 3) ? { rain: 2 } : {}));
   assert.equal(plan.window.rainPeak, 2);
-  assert.match(plan.verdict.text, /eső/);
+  assert.match(plan.verdict.text, /esik/);
 });
 
 test('rain in half of the models is only a chance', () => {
@@ -147,4 +147,29 @@ test('thunder counts from two models of six', () => {
 test('a model with missing values is skipped', () => {
   const plan = planWith((k) => (k === 0 ? { rain: null, vis: null, gust: null } : {}));
   assert.equal(plan.verdict.level, 3);
+});
+
+test('the Hungarian model outweighs two others, but not all of them', () => {
+  const { base, om } = forecast();
+  const now = base + (7 * 24 + 9.5) * HOUR;
+  const flat = (v) => Array(49).fill(v);
+  const local = { start: base + 7 * 24 * HOUR, temp: flat(15), ground: flat(9), gust: flat(45), rain: flat(0) };
+  const gustOf = (n) => {
+    const models = modelsFor(om, (k) => (k < n ? { gust: 45 } : {}));
+    return buildSeries(om, null, place, now, joinModels(models, local)).hours.find((h) => h.t > now);
+  };
+  assert.equal(gustOf(0).gust, 15);
+  assert.equal(gustOf(2).gust, 45);
+  assert.equal(gustOf(0).ground, 9);
+  const alone = buildSeries(om, null, place, now, joinModels(null, local)).hours.find((h) => h.t > now);
+  assert.equal(alone.temp, 15);
+});
+
+test('station temperatures shift the next hours and fade out', () => {
+  const rows = hours(24, () => ({ temp: 10 }));
+  correctTemperature(rows, { observed: 10 * HOUR }, [{ km: 3, el: 120, temp: 13 }], 120);
+  assert.equal(rows[9].temp, 10);
+  assert.equal(rows[10].temp, 13);
+  assert.ok(rows[13].temp > 11 && rows[13].temp < 13);
+  assert.ok(rows[23].temp < 10.5);
 });

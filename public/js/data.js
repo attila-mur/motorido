@@ -1,16 +1,14 @@
 // Everything that touches the network.
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-const MEASUREMENTS = LOCAL
-  ? 'data/measurements.json'
-  : 'https://raw.githubusercontent.com/attila-mur/motorido/data/measurements.json';
+const DATA = LOCAL ? 'data' : 'https://raw.githubusercontent.com/attila-mur/motorido/data';
 
 const HOURLY = ['temperature_2m', 'precipitation', 'precipitation_probability', 'weather_code', 'wind_gusts_10m', 'visibility',
   'et0_fao_evapotranspiration', 'snow_depth', 'soil_moisture_3_to_9cm', 'soil_temperature_0cm', 'soil_temperature_6cm',
   'shortwave_radiation'];
 
-// Six forecasts that are computed independently, by the German, European, French, British, Danish and American services.
-// MET Norway is left out: over Hungary it repeats the European one.
-const MODELS = ['icon_seamless', 'ecmwf_ifs', 'meteofrance_seamless', 'ukmo_seamless', 'dmi_seamless', 'gfs_seamless'];
+// European forecasts only, each computed independently: German, European Centre, French, British, Danish and Dutch.
+// MET Norway is left out: over Hungary it repeats the European Centre.
+const MODELS = ['icon_seamless', 'ecmwf_ifs', 'meteofrance_seamless', 'ukmo_seamless', 'dmi_seamless', 'knmi_seamless'];
 const COMPARED = { temp: 'temperature_2m', rain: 'precipitation', gust: 'wind_gusts_10m', vis: 'visibility', code: 'weather_code' };
 
 async function json(url, timeout = 12000) {
@@ -25,6 +23,7 @@ export function loadForecast({ lat, lon }) {
     longitude: lon.toFixed(3),
     hourly: HOURLY.join(','),
     daily: 'sunrise,sunset',
+    models: 'icon_seamless', // the default would mix in American data
     past_days: '7',
     forecast_days: '3',
     timezone: 'Europe/Budapest',
@@ -55,10 +54,24 @@ export async function loadModels({ lat, lon }) {
   }
 }
 
+/** HungaroMet's own model for this spot: 2.5 km, 48 hours ahead. Optional as well. */
+export async function loadHungarian({ lat, lon }) {
+  const cell = [lat, lon].map((v) => Math.round(v * 10));
+  try {
+    const tile = await json(`${DATA}/arome/${cell.map((v) => Math.floor(v / 10)).join('_')}.json`, 6000);
+    const found = tile.cells[cell.join('_')];
+    const ageHours = (Date.now() / 1000 - tile.start) / 3600;
+    return found && ageHours < 24 ? { start: tile.start, ...found } : null;
+  } catch (error) {
+    console.warn('No Hungarian model:', error);
+    return null;
+  }
+}
+
 /** Measurements improve the verdict but must never block it. */
 export async function loadMeasurements() {
   try {
-    const met = await json(MEASUREMENTS, 6000);
+    const met = await json(`${DATA}/measurements.json`, 6000);
     const ageHours = (Date.now() / 1000 - met.generated) / 3600;
     if (ageHours > 24) return null;
     // Live alerts expire quickly, and the file is only refreshed every two hours.
