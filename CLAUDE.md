@@ -11,4 +11,4 @@ Static, dependency-free site (vanilla HTML/CSS/JS) on Render. UI text is Hungari
 - `public/data/` is a local copy only; production reads the `data` branch.
 - Design: asphalt black, white type, slow race footage behind the verdict. Race-flag colours (green, yellow, orange, red) mark only the verdict's lead words, deciding facts and the day markers.
 - No nagging tips: nothing about rain gear or where off-road riding is allowed.
-- `public/media/` holds loops cut from Pexels videos 30323472 (road) and 10839348 (trail), free to use without attribution.
+- `public/media/<mode>-<n>-<wide|tall>` holds slowed clips cut from Pexels videos (free, no attribution needed): road 30398173, 30323501, 30323291, 30384885; trail 10839348, 31990470, 29537674, 31990454. Road clips must show 600/1000 cc class sport bikes, never scooters or small bikes. `film.js` cycles them; bump `CLIPS` when adding more.
