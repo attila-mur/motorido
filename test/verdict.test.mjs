@@ -79,6 +79,19 @@ test('ten is only for 15 to 20 degrees, light wind and sun', () => {
   for (const v of both({ temp: 9, gust: 27, sunShare: 0 })) assert.ok(v.bar <= 6, String(v.bar));
 });
 
+test('every card is graded by its own value', () => {
+  const grades = (over, mode = 'road') => assess({ ...day, ...over }, mode).grades;
+  assert.ok(Object.values(grades({})).every((g) => g === LEVEL.GO));
+  const windy = grades({ gust: 38 });
+  assert.equal(windy.wind, LEVEL.RATHER_NOT);
+  assert.equal(windy.temp, LEVEL.GO);
+  assert.equal(grades({ sunShare: 0 }).sun, LEVEL.YES_BUT);
+  assert.equal(grades({ sunShare: null }).sun, null);
+  assert.equal(grades({ rainPeak: 1, rain: 2, film: 0.5 }).road, LEVEL.NO, 'wet while it rains');
+  assert.equal(grades({ rain72: 60 }).rain72, LEVEL.GO);
+  assert.equal(grades({ rain72: 60 }, 'trail').rain72, LEVEL.NO);
+});
+
 test('asphalt is judged strictly', () => {
   const level = (over) => assess({ ...day, ...over }, 'road').level;
   assert.equal(level({ gust: 25 }), LEVEL.GO);

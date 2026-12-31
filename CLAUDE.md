@@ -12,7 +12,7 @@ Static, dependency-free site (vanilla HTML/CSS/JS) on Render. UI text is Hungari
 - `series.js` weighs the models (`applyModels`, `agree`). They are optional too: without them the main forecast decides.
 - Measurements are optional: the page must work without them.
 - `public/data/` is a local copy only; production reads the `data` branch.
-- Design: asphalt black, white type, slow race footage behind the verdict. Race-flag colours (green, yellow, orange, red) mark only the bars, the rating word, deciding facts and the logo mark.
+- Design: asphalt black, white type, slow race footage behind the verdict. Race-flag colours (green, yellow, orange, red) mark the bars, the rating word, the logo mark and the cards. Each card is tinted as a whole by its own value (`gradeFacts`), not by the overall verdict.
 - The mode switcher sits directly above the verdict; the footage gets the space above both.
 - One grid (`.grid`, 2 columns on phones, 4 on desktop) carries place + mode, facts and later days. New blocks use it, with a soft label above a Barlow Condensed value. Bars use slanted segments like the logo mark.
 - No advice of any kind: the riders are very experienced.

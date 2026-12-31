@@ -193,7 +193,30 @@ function sentence(factors, mode, later) {
   return `${text[0].toUpperCase()}${text.slice(1)}.`;
 }
 
-const RATINGS = ['rossz', 'gyenge', 'közepes', 'jó'];
+export const RATINGS = ['rossz', 'gyenge', 'közepes', 'jó'];
+
+/** One value on its own is judged harder than the whole: a small flaw already shows. */
+const gradeOf = (pen) => (pen < 5 ? LEVEL.GO : pen < 25 ? LEVEL.YES_BUT : pen < 50 ? LEVEL.RATHER_NOT : LEVEL.NO);
+
+/** How good each shown value is, as a level. Null means there is nothing to judge. */
+function gradeFacts(w, mode, factors) {
+  const pen = (...keys) => Math.max(0, ...factors.filter((x) => keys.includes(x.key)).map((x) => x.pen));
+  const rain = pen('rain', 'thunder', 'ice');
+  // When it rains the wet road is not a factor of its own, but it is still wet.
+  const road = Math.max(pen('road', 'snow'), w.film > 0.1 ? 55 : 0);
+  return {
+    temp: gradeOf(pen('temp')),
+    rain: gradeOf(rain),
+    road: gradeOf(road),
+    ground: gradeOf(pen('ground', 'snow')),
+    // Rain of the past days only matters where it turns into mud.
+    rain72: gradeOf(mode === 'road' ? 0 : curve(w.rain72, [[5, 0], [15, 15], [30, 35], [50, 60]])),
+    wind: gradeOf(pen('wind')),
+    vis: w.vis == null ? null : gradeOf(pen('vis')),
+    sun: w.sunShare == null ? null : gradeOf(pen('sun')),
+    light: gradeOf(pen('light')),
+  };
+}
 
 /**
  * @param w        window from describeWindow
@@ -211,6 +234,7 @@ export function assess(w, mode, { warnings = [], later = false } = {}) {
     level,
     score,
     factors,
+    grades: gradeFacts(w, mode, factors),
     text: sentence(factors, mode, later),
     bar,
     rating: bar === 10 ? 'tökéletes' : RATINGS[level],

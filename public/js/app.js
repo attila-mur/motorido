@@ -2,7 +2,7 @@ import { loadForecast, loadHungarian, loadMeasurements, loadModels, searchPlaces
 import { clock, makePlan } from './plan.js';
 import { buildSeries, distanceKm, joinModels } from './series.js';
 import { filmControls } from './film.js';
-import { soilState } from './verdict.js';
+import { RATINGS, soilState } from './verdict.js';
 
 const BUDAPEST = { name: 'Budapest', county: 'Budapest', lat: 47.4979, lon: 19.0402, elevation: 105 };
 const film = filmControls(document);
@@ -39,16 +39,18 @@ function say(text, verdict = null) {
 
 const SOIL_NAMES = { snow: 'havas', frozen: 'fagyott', deep: 'mély sár', muddy: 'sáros', damp: 'helyenként sáros', dusty: 'száraz, poros', ideal: 'jól tapad' };
 
-function facts(w, mode) {
-  const road = w.film > 0.1 ? 'vizes' : w.rain >= 0.1 ? 'még száraz' : 'száraz';
-  const rain = w.rain >= 0.1 ? mm(w.rain) : w.prob >= 20 ? `${w.prob}% esély` : 'nem várható';
+function facts(w, mode, factors) {
+  const has = (...keys) => factors.some((x) => keys.includes(x.key));
+  const icy = factors.some((x) => x.key === 'road' && x.pen >= 100);
+  const road = has('snow') ? 'havas' : icy ? 'jeges' : w.film > 0.1 ? 'vizes' : w.film > 0.04 ? 'nyirkos' : has('road') ? 'száraz, hideg' : w.rain >= 0.1 ? 'még száraz' : 'száraz';
+  const rain = has('thunder') ? 'zivatar' : has('ice') ? 'ónos eső' : w.rain >= 0.1 ? mm(w.rain) : w.prob >= 20 ? `${w.prob}% esély` : 'nem várható';
   const vis = w.vis == null ? 'nincs adat' : w.vis >= 10000 ? 'jó' : w.vis >= 1000 ? `${Math.round(w.vis / 1000)} km` : `${Math.round(w.vis / 50) * 50} m`;
   const light = !w.dark ? ['Napnyugta', time(w.sunset)] : w.sunrise ? ['Napkelte', time(w.sunrise)] : ['Világosság', 'sötét'];
   return [
     ['temp', 'Hőmérséklet', `${Math.round(w.temp)} °C`],
     ['rain', 'Eső', rain],
     mode === 'road' ? ['road', 'Út', road] : ['ground', 'Talaj', SOIL_NAMES[soilState(w)]],
-    [null, 'Eső 3 nap alatt', mm(w.rain72)],
+    ['rain72', 'Eső 3 nap alatt', mm(w.rain72)],
     ['wind', 'Széllökés', `${Math.round(w.gust ?? 0)} km/h`],
     ['vis', 'Látótávolság', vis],
     ['sun', 'Napsütés', w.sunHours == null ? 'nincs adat' : w.sunHours < 0.1 ? 'nincs' : `${w.sunHours.toFixed(1).replace('.', ',')} óra`],
@@ -80,9 +82,15 @@ function render() {
   $('hint').textContent = plan.hint ?? '';
   $('retry').hidden = true;
 
-  const bad = new Set(verdict.factors.filter((x) => x.pen >= 10).map((x) => x.key));
-  $('facts').replaceChildren(...facts(w, state.mode).map(([key, label, value]) =>
-    el('div', { className: bad.has(key) ? 'bad' : '' }, el('dt', { textContent: label }), el('dd', { textContent: value }))));
+  $('facts').replaceChildren(...facts(w, state.mode, verdict.factors).map(([key, label, value]) => {
+    const grade = verdict.grades[key];
+    const card = el('div', {}, el('dt', { textContent: label }), el('dd', {}, value));
+    if (grade != null) {
+      card.dataset.level = grade;
+      card.lastChild.append(el('span', { className: 'sr-only', textContent: ` (${RATINGS[grade]})` }));
+    }
+    return card;
+  }));
 
   $('alerts').replaceChildren(...plan.warnings.map((x) =>
     el('p', { className: 'alert' }, el('strong', { textContent: `HungaroMet, ${x.active ? 'riasztás' : 'figyelmeztetés mára'}` }), x.text)));
