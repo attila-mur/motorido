@@ -7,6 +7,7 @@ Static, dependency-free site (vanilla HTML/CSS/JS) on Render. UI text is Hungari
 - `series.js`, `verdict.js` and `plan.js` stay pure: no DOM, no network, so `npm test` covers them.
 - Forecast stays minimal: today, tomorrow, the day after.
 - HungaroMet times are UTC and -999 means missing. Rain at hour T is the sum of the hour before T.
+- `series.js` weighs six models (`applyModels`, `agree`). They are optional too: without them the main forecast decides.
 - Measurements are optional: the page must work without them.
 - `public/data/` is a local copy only; production reads the `data` branch.
 - Design: asphalt black, white type, slow race footage behind the verdict. Race-flag colours (green, yellow, orange, red) mark only the verdict's lead words (as coloured text, no block, no capitals), deciding facts and the day markers.

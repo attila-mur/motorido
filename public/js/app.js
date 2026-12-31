@@ -1,4 +1,4 @@
-import { loadForecast, loadMeasurements, searchPlaces } from './data.js';
+import { loadForecast, loadMeasurements, loadModels, searchPlaces } from './data.js';
 import { clock, makePlan } from './plan.js';
 import { buildSeries, distanceKm } from './series.js';
 import { filmControls } from './film.js';
@@ -94,6 +94,7 @@ function render() {
   $('source').textContent = series.measuredHours && series.station
     ? `Mért adatok ${series.station.name} állomásról és környékéről, ${time(met.observed)}-kor.`
     : 'Most nincs friss mérés a közelből, ez modellszámítás.';
+  $('models').textContent = series.modelCount > 1 ? `${series.modelCount} független előrejelzés összevetve.` : '';
   $('details').hidden = false;
 }
 
@@ -112,9 +113,9 @@ async function load() {
   const id = ++request;
   const { place } = state;
   try {
-    const [om, met] = await Promise.all([loadForecast(place), loadMeasurements()]);
+    const [om, met, models] = await Promise.all([loadForecast(place), loadMeasurements(), loadModels(place)]);
     if (id !== request) return;
-    state.weather = { series: buildSeries(om, met, place, Date.now() / 1000), met };
+    state.weather = { series: buildSeries(om, met, place, Date.now() / 1000, models), met };
     state.loadedAt = Date.now();
     render();
   } catch (error) {

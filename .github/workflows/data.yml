@@ -1,8 +1,8 @@
 name: Mérések frissítése
 on:
   schedule:
-    # HungaroMet publishes hourly data around :20, ten-minute data all the time.
-    - cron: '24,54 * * * *'
+    # Every two hours. Each run fetches the last 24 hours, so no measured rain is lost in between.
+    - cron: '37 */2 * * *'
   workflow_dispatch:
   push:
     branches: [main]

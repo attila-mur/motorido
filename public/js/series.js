@@ -90,7 +90,56 @@ export function simulateSoil(hours) {
   }
 }
 
-export function buildSeries(om, met, place, now) {
+const present = (list) => list.filter((v) => v != null);
+/** Mean without the highest and lowest value, once there are enough to spare them. */
+const mean = (list) => {
+  const kept = list.length < 4 ? list : [...list].sort((a, b) => a - b).slice(1, -1);
+  return kept.reduce((a, b) => a + b, 0) / kept.length;
+};
+/** Middle value; of two middle values the lower one, so rain needs a majority. */
+const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor((list.length - 1) / 2)];
+
+/** Replaces the single forecast by what the models say together. One outlier cannot swing it. */
+export function applyModels(hours, models) {
+  if (!models?.list.length) return 0;
+  const index = new Map(models.time.map((t, i) => [t, i]));
+  for (const h of hours) {
+    const i = index.get(h.t);
+    if (i === undefined) continue;
+    h.models = models.list.map((m) => Object.fromEntries(Object.entries(m).map(([key, column]) => [key, column[i] ?? null])));
+    for (const [key, combine] of [['temp', middle], ['gust', middle], ['vis', middle], ['rain', mean]]) {
+      const said = present(h.models.map((m) => m[key]));
+      if (said.length >= 2) h[key] = combine(said);
+    }
+  }
+  return models.list.length;
+}
+
+const KINDS = [[95, 96, 99], [56, 57, 66, 67], [71, 73, 75, 77, 85, 86], [45, 48]]; // thunder, freezing rain, snow, fog
+
+/**
+ * Rain and weather type are compared over the whole window, because models often agree on a shower but not on its hour.
+ * A danger counts when a third of the models see it.
+ */
+function agree(rows, wetRows) {
+  const runs = (wetRows[0].models ?? [])
+    .map((_, k) => ({ rain: wetRows.map((r) => r.models?.[k]?.rain), codes: present([...rows, ...wetRows].map((r) => r.models?.[k]?.code)) }))
+    .filter((run) => run.rain.every((v) => v != null));
+  if (runs.length < 2) return null;
+  const total = (run) => run.rain.reduce((a, b) => a + b, 0);
+  const codes = KINDS.flatMap((kind) => {
+    const seen = runs.map((run) => run.codes.find((c) => kind.includes(c))).filter((c) => c !== undefined);
+    return seen.length >= Math.ceil(runs.length / 3) ? [seen[0]] : [];
+  });
+  return {
+    rain: middle(runs.map(total)),
+    rainPeak: middle(runs.map((run) => Math.max(...run.rain))),
+    wetShare: runs.filter((run) => total(run) >= 0.2).length / runs.length,
+    codes,
+  };
+}
+
+export function buildSeries(om, met, place, now, models = null) {
   const H = om.hourly;
   const col = (name, i) => H[name]?.[i] ?? null;
   const hours = H.time.map((t, i) => ({
@@ -109,6 +158,7 @@ export function buildSeries(om, met, place, now) {
     sun: col('shortwave_radiation', i),
   })).filter((h) => h.temp != null);
 
+  const modelCount = applyModels(hours, models);
   const at = { ...place, elevation: place.elevation ?? om.elevation };
   const stations = nearbyStations(met, at);
   const measuredHours = applyMeasuredRain(hours, met, stations);
@@ -127,6 +177,7 @@ export function buildSeries(om, met, place, now) {
     live,
     station: stations[0] ?? null,
     measuredHours,
+    modelCount,
   };
 }
 
@@ -178,7 +229,16 @@ export function describeWindow(series, start, { length = 3, live = null } = {}) 
     sunset: day?.sunset ?? null,
   };
 
-  if (codes.some((c) => c === 45 || c === 48)) w.vis = Math.min(w.vis ?? 800, 800);
+  const joint = agree(rows, wetRows);
+  if (joint) {
+    w.rain = joint.rain;
+    w.rainPeak = joint.rainPeak;
+    w.codes = joint.codes;
+    const share = joint.wetShare * 100;
+    w.prob = Math.round((w.prob == null ? share : (w.prob + share) / 2) / 5) * 5;
+  }
+
+  if (w.codes.some((c) => c === 45 || c === 48)) w.vis = Math.min(w.vis ?? 800, 800);
 
   if (live) {
     if (live.temp != null) {

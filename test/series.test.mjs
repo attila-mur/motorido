@@ -105,3 +105,46 @@ test('it does not send you to a day that is bad as well', () => {
   const plan = makePlan(buildSeries(om, null, place, now), 'road', { now });
   assert.equal(plan.hint, 'A következő két napban sem lesz jobb.');
 });
+
+/** Six models that agree with the base forecast unless told otherwise. */
+function modelsFor(om, change = () => ({})) {
+  const { time } = om.hourly;
+  return { time, list: Array.from({ length: 6 }, (_, k) => {
+    const rows = time.map((_, i) => ({ temp: 21, rain: 0, gust: 15, vis: 30000, code: 1, ...change(k, i) }));
+    return Object.fromEntries(['temp', 'rain', 'gust', 'vis', 'code'].map((key) => [key, rows.map((r) => r[key])]));
+  }) };
+}
+const planWith = (change) => {
+  const { base, om } = forecast();
+  const now = base + (7 * 24 + 9.5) * HOUR;
+  return makePlan(buildSeries(om, null, place, now, modelsFor(om, change)), 'road', { now });
+};
+const today = (i) => i >= 7 * 24;
+
+test('one model alone cannot spoil the verdict', () => {
+  const plan = planWith((k, i) => (k === 5 && today(i) ? { rain: 5, gust: 95, code: 95, temp: 2 } : {}));
+  assert.equal(plan.verdict.level, 3);
+  assert.equal(plan.window.gust, 15);
+});
+
+test('rain in most models counts, even if they disagree on the hour', () => {
+  const plan = planWith((k, i) => (k < 4 && i === 7 * 24 + 10 + (k % 3) ? { rain: 2 } : {}));
+  assert.equal(plan.window.rainPeak, 2);
+  assert.match(plan.verdict.text, /eső/);
+});
+
+test('rain in half of the models is only a chance', () => {
+  const plan = planWith((k, i) => (k < 3 && today(i) ? { rain: 2 } : {}));
+  assert.equal(plan.window.rain, 0);
+  assert.equal(plan.window.prob, 25);
+});
+
+test('thunder counts from two models of six', () => {
+  const plan = planWith((k, i) => (k < 2 && today(i) ? { code: 95 } : {}));
+  assert.match(plan.verdict.text, /zivatar/);
+});
+
+test('a model with missing values is skipped', () => {
+  const plan = planWith((k) => (k === 0 ? { rain: null, vis: null, gust: null } : {}));
+  assert.equal(plan.verdict.level, 3);
+});
