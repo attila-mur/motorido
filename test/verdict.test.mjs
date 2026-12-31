@@ -75,6 +75,6 @@ test('every combination gives one clean sentence', () => {
               for (const v of both({ temp, tempMin: temp, ground: temp, ground6: temp, mud, rainPeak, rain: rainPeak * 2, gust, dark }, { later })) {
                 assert.match(v.text, /^[A-ZÁÉÍÓÖŐÚÜŰ][^.]+\.$/, v.text);
                 assert.doesNotMatch(v.text, /undefined|null|NaN|: \.|de \./, v.text);
-                assert.ok(v.level === LEVEL.GO || v.tip);
+                assert.doesNotMatch(v.tip ?? '', /esőruh/);
               }
 });

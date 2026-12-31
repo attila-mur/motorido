@@ -9,4 +9,6 @@ Static, dependency-free site (vanilla HTML/CSS/JS) on Render. UI text is Hungari
 - HungaroMet times are UTC and -999 means missing. Rain at hour T is the sum of the hour before T.
 - Measurements are optional: the page must work without them.
 - `public/data/` is a local copy only; production reads the `data` branch.
-- Design: neutral page, and only the verdict plate carries colour. Muted sign colours, never neon. Fact names sit directly above their values.
+- Design: asphalt black, white type, slow race footage behind the verdict. Race-flag colours (green, yellow, orange, red) mark only the verdict's lead words, deciding facts and the day markers.
+- No nagging tips: nothing about rain gear or where off-road riding is allowed.
+- `public/media/` holds loops cut from Pexels videos 30323472 (road) and 10839348 (trail), free to use without attribution.

@@ -1,9 +1,11 @@
 import { loadForecast, loadMeasurements, searchPlaces } from './data.js';
 import { clock, makePlan } from './plan.js';
 import { buildSeries, distanceKm } from './series.js';
+import { filmControls } from './film.js';
 import { soilState } from './verdict.js';
 
 const BUDAPEST = { name: 'Budapest', county: 'Budapest', lat: 47.4979, lon: 19.0402, elevation: 105 };
+const film = filmControls(document);
 const REFRESH_MS = 15 * 60 * 1000;
 const $ = (id) => document.getElementById(id);
 
@@ -24,6 +26,14 @@ const time = (t) => new Date(t * 1000).toLocaleTimeString('hu-HU', { timeZone: '
 
 /** Stops short word pairs from being split across lines. */
 const keepTogether = (text) => text.replace('hagyd ki', 'hagyd\u00a0ki').replace(/ az (?=\p{L}+)/gu, ' az\u00a0');
+
+/** The verdict itself gets the flag colour, the reasons follow in white. */
+function say(text) {
+  const [, lead, mark, rest] = text.match(/^([^,:]+)([,:]) (.+)$/) ?? [];
+  $('sentence').replaceChildren(...(lead
+    ? [el('strong', { className: 'lead' }, lead, el('span', { className: 'sr-only', textContent: mark })), ' ', el('span', { className: 'rest', textContent: rest })]
+    : [el('span', { className: 'rest', textContent: text })]));
+}
 
 const SOIL_NAMES = { snow: 'havas', frozen: 'fagyott', deep: 'mély sár', muddy: 'sáros', damp: 'helyenként sáros', dusty: 'száraz, poros', ideal: 'jól tapad' };
 
@@ -52,7 +62,7 @@ const el = (tag, props = {}, ...children) => {
 function render() {
   document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
   $('place-name').textContent = state.place.name;
-  $('trail-note').hidden = state.mode !== 'trail';
+  film.show(state.mode);
   if (!state.weather) return;
 
   const { series, met } = state.weather;
@@ -62,7 +72,7 @@ function render() {
   const { verdict, window: w } = plan;
   document.documentElement.dataset.level = verdict.level;
   document.querySelector('.verdict').setAttribute('aria-busy', 'false');
-  $('sentence').textContent = keepTogether(verdict.text);
+  say(keepTogether(verdict.text));
   $('tip').textContent = verdict.tip ?? '';
   $('hint').textContent = plan.hint ?? '';
   $('retry').hidden = true;
@@ -75,8 +85,11 @@ function render() {
     el('p', { className: 'alert' }, el('strong', { textContent: `HungaroMet, ${x.active ? 'riasztás' : 'figyelmeztetés mára'}` }), x.text)));
 
   const options = [['Ma később', plan.laterToday], ['Holnap', plan.days[0]], ['Holnapután', plan.days[1]]].filter(([, o]) => o);
-  $('days').replaceChildren(...options.map(([label, o]) =>
-    el('li', {}, el('span', { textContent: `${label}, ${clock(o.from)}–${clock(o.until)} óra` }), o.verdict.text)));
+  $('days').replaceChildren(...options.map(([label, o]) => {
+    const row = el('li', {}, el('span', { textContent: `${label}, ${clock(o.from)}–${clock(o.until)} óra` }), el('b', { textContent: o.verdict.text }));
+    row.dataset.level = o.verdict.level;
+    return row;
+  }));
 
   $('source').textContent = series.measuredHours && series.station
     ? `Mért adatok ${series.station.name} állomásról és környékéről, ${time(met.observed)}-kor.`
@@ -87,7 +100,7 @@ function render() {
 function fail() {
   delete document.documentElement.dataset.level;
   document.querySelector('.verdict').setAttribute('aria-busy', 'false');
-  $('sentence').textContent = 'Nem értem el az időjárási adatokat.';
+  say('Nem értem el az időjárási adatokat.');
   $('tip').textContent = 'Nézd meg, van-e internetkapcsolatod.';
   $('hint').textContent = '';
   $('retry').hidden = false;
@@ -117,7 +130,7 @@ function choose(place) {
   $('picker').close();
   delete document.documentElement.dataset.level;
   document.querySelector('.verdict').setAttribute('aria-busy', 'true');
-  $('sentence').textContent = 'Nézem az eget…';
+  say('Nézem az eget…');
   $('tip').textContent = $('hint').textContent = '';
   $('details').hidden = true;
   render();

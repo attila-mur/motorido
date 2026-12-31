@@ -20,13 +20,12 @@ const GRIP = 'Hagyj nagyobb követési távolságot, és óvatosan a felfestése
 const FOG = 'Láthatósági mellény, tompított fény, kisebb tempó.';
 const GUST = 'Hídon és erdősáv után oldalról kaphat el a szél.';
 
-function rainFactor(w, pens) {
+function rainFactor(w, pens, tip = null) {
   const [drizzle, steady, heavy] = pens;
-  const coat = 'Vigyél esőruhát.';
-  if (w.rainPeak >= 4 || w.rain >= 8) return f('rain', [heavy, 'szakad az eső', 'szakadni fog az eső', coat]);
-  if (w.rainPeak >= 0.5) return f('rain', [steady, 'esős az idő', 'esni fog', coat]);
-  if (w.rainPeak >= 0.1) return f('rain', [drizzle, 'szemerkélhet az eső', 'szemerkélhet az eső', coat]);
-  if (w.prob >= 50) return f('rain', [10, 'eleredhet az eső', 'eleredhet az eső', coat]);
+  if (w.rainPeak >= 4 || w.rain >= 8) return f('rain', [heavy, 'szakad az eső', 'szakadni fog az eső', tip]);
+  if (w.rainPeak >= 0.5) return f('rain', [steady, 'esős az idő', 'esni fog', tip]);
+  if (w.rainPeak >= 0.1) return f('rain', [drizzle, 'szemerkélhet az eső', 'szemerkélhet az eső', tip]);
+  if (w.prob >= 50) return f('rain', [10, 'eleredhet az eső', 'eleredhet az eső', tip]);
   return null;
 }
 
@@ -48,7 +47,7 @@ function roadFactors(w) {
     [Infinity, [55, 'extrém a hőség', 'extrém lesz a hőség', HEAT]],
   ])));
 
-  const rain = rainFactor(w, [25, 45, 85]);
+  const rain = rainFactor(w, [25, 45, 85], GRIP);
   out.push(rain);
   if (any(w.codes, THUNDER)) out.push(f('thunder', [90, 'zivatar várható', 'zivatar várható', 'Zivatarban állj meg fedett helyen, ne fa alatt.']));
   if (any(w.codes, SNOW) || w.snow >= 0.01) out.push(f('snow', [100, 'havas az út', 'havas lehet az út', 'Várd meg, amíg letakarítják és felszárad.']));
@@ -83,7 +82,7 @@ export function soilState(w) {
   return 'ideal';
 }
 
-const MUD_TIP = 'Engedj a gumikból, és kerüld a felázott erdei utakat, mert tönkreteszed őket.';
+const MUD_TIP = 'Engedj a gumikból.';
 const SOIL = {
   snow: [35, 'havas a talaj', 'havas lesz a talaj', 'A hó alatt nem látod a jeget és a gödröket.'],
   frozen: [25, 'fagyott a talaj', 'fagyott lesz a talaj', 'A megfagyott keréknyom könnyen kirántja a kormányt.'],
@@ -204,6 +203,6 @@ export function assess(w, mode, { warnings = [], later = false } = {}) {
     score,
     factors,
     text: sentence(level, factors, w, mode, later),
-    tip: factors[0]?.pen >= 10 ? factors[0].tip : null,
+    tip: factors.find((x) => x.pen >= 10 && x.tip)?.tip ?? null,
   };
 }

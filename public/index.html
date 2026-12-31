@@ -12,32 +12,36 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=Barlow:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;1,700&family=Barlow:wght@400;500;600&display=swap">
+  <meta name="theme-color" content="#0e1012">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="bar">
-    <span class="brand">Motoridő</span>
-    <button type="button" class="place" id="place" aria-haspopup="dialog"><span id="place-name">Budapest</span></button>
-  </header>
-
   <main>
-    <h1 class="sr-only">Motorozzunk ma?</h1>
-    <div class="modes" role="group" aria-label="Hol motoroznál?">
-      <button type="button" data-mode="road" aria-pressed="true">Aszfalt</button>
-      <button type="button" data-mode="trail" aria-pressed="false">Terep</button>
-    </div>
-
-    <section class="verdict" aria-live="polite" aria-busy="true">
-      <div class="plate">
-        <p class="sentence" id="sentence">Nézem az eget…</p>
-        <div class="scale" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="hero">
+      <div class="film" aria-hidden="true">
+        <video data-film="road" muted loop playsinline preload="none" tabindex="-1"></video>
+        <video data-film="trail" muted loop playsinline preload="none" tabindex="-1"></video>
       </div>
-      <p class="tip" id="tip"></p>
-      <p class="hint" id="hint"></p>
-      <button type="button" class="retry" id="retry" hidden>Próbáld újra</button>
-    </section>
-
+      <header class="bar">
+        <span class="brand">Motoridő</span>
+        <button type="button" class="place" id="place" aria-haspopup="dialog"><span id="place-name">Budapest</span></button>
+      </header>
+      <div class="stage">
+        <h1 class="sr-only">Motorozzunk ma?</h1>
+        <div class="modes" role="group" aria-label="Hol motoroznál?">
+          <button type="button" data-mode="road" aria-pressed="true">Aszfalt</button>
+          <button type="button" data-mode="trail" aria-pressed="false">Terep</button>
+        </div>
+        <section class="verdict" aria-live="polite" aria-busy="true">
+          <p class="sentence" id="sentence"><span class="rest">Nézem az eget…</span></p>
+          <p class="tip" id="tip"></p>
+          <p class="hint" id="hint"></p>
+          <button type="button" class="retry" id="retry" hidden>Próbáld újra</button>
+        </section>
+      </div>
+      <button type="button" class="film-toggle" id="film-toggle" hidden>Videó leállítása</button>
+    </div>
     <div id="details" hidden>
       <section aria-labelledby="why">
         <h2 id="why">A következő 3 óra</h2>
@@ -54,7 +58,7 @@
   <footer>
     <p id="source"></p>
     <p>Adatok: <a href="https://odp.met.hu/">HungaroMet</a> és <a href="https://open-meteo.com/">Open-Meteo</a>. Tájékoztató becslés, a döntés a tiéd.</p>
-    <p id="trail-note" hidden>Erdőben csak engedéllyel vagy kijelölt pályán motorozz.</p>
+    <p>Videó: <a href="https://www.pexels.com/">Pexels</a></p>
   </footer>
 
   <dialog id="picker" aria-labelledby="picker-title">
