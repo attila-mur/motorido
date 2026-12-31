@@ -1,11 +1,9 @@
 // Slow background footage: each mode cycles through its own clips. Decoration only, the page works without it.
-const KEY = 'motorido:film';
 const CLIPS = 4;
 const FADE = 1.2; // seconds, matches the CSS transition
 
 export function filmControls(root) {
   const screens = [...root.querySelectorAll('.film video')];
-  const toggle = root.getElementById('film-toggle');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const tall = matchMedia('(max-aspect-ratio: 1/1)');
   const saver = navigator.connection?.saveData === true;
@@ -14,10 +12,8 @@ export function filmControls(root) {
   let mode = null;
   let front = 0;
   let failures = 0;
-  let wanted = true;
-  try { wanted = localStorage.getItem(KEY) !== 'off'; } catch { /* private mode */ }
 
-  const moving = () => wanted && !calm.matches && !saver;
+  const moving = () => !calm.matches && !saver;
   const path = (n) => `media/${mode}-${n + 1}-${tall.matches ? 'tall' : 'wide'}`;
   const start = (video) => video.play().catch(() => { /* autoplay refused: the still stays */ });
 
@@ -77,22 +73,8 @@ export function filmControls(root) {
     });
   }
 
-  function label() {
-    toggle.hidden = calm.matches || saver;
-    toggle.textContent = wanted ? 'Videó leállítása' : 'Videó indítása';
-  }
-
-  toggle.addEventListener('click', () => {
-    wanted = !wanted;
-    try { localStorage.setItem(KEY, wanted ? 'on' : 'off'); } catch { /* private mode */ }
-    label();
-    if (!wanted) screens.forEach((v) => v.pause());
-    else if (screens[front].src) start(screens[front]);
-    else cut();
-  });
-  calm.addEventListener('change', () => { label(); if (mode) cut(); });
+  calm.addEventListener('change', () => { if (mode) cut(); });
   tall.addEventListener('change', () => { if (mode) cut(); });
-  label();
 
   return { show(next) { if (next !== mode) { mode = next; cut(); } } };
 }

@@ -34,7 +34,7 @@ a { color: inherit; text-underline-offset: .2em; }
   isolation: isolate;
   display: flex;
   flex-direction: column;
-  min-height: min(68svh, 41rem);
+  min-height: min(58svh, 36rem);
   padding: 1.25rem var(--side) 2rem;
   overflow: hidden;
 }
@@ -97,7 +97,6 @@ a { color: inherit; text-underline-offset: .2em; }
 .tip { margin-top: 1rem; }
 .hint { margin-top: .35rem; font-weight: 600; }
 .retry { margin-top: 1rem; min-height: 2.75rem; padding: 0 1.25rem; border-radius: .5rem; background: var(--ink); color: var(--ground); font-weight: 600; }
-.film-toggle { align-self: flex-end; min-height: 2.75rem; margin: .5rem 0 -1.25rem; padding: 0; color: var(--soft); font-size: .9375rem; text-decoration: underline; text-underline-offset: .2em; }
 
 /* ---- details ---- */
 h2 { font: 600 1.375rem/1.2 var(--display); }
