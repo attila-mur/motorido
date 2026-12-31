@@ -43,9 +43,10 @@ export async function loadMeasurements() {
 }
 
 export async function searchPlaces(name) {
-  const query = new URLSearchParams({ name, count: '6', language: 'hu', countryCode: 'HU' });
+  const query = new URLSearchParams({ name, count: '12', language: 'hu', countryCode: 'HU' });
   const { results = [] } = await json(`https://geocoding-api.open-meteo.com/v1/search?${query}`);
-  return results.map((r) => ({
+  // Towns and villages only: the list also holds airports and hills under the same names.
+  return results.filter((r) => r.feature_code?.startsWith('PPL')).slice(0, 6).map((r) => ({
     name: r.name,
     county: (r.admin1 ?? '').replace(/ (vár)?megye$/, ''),
     lat: r.latitude,
