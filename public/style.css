@@ -59,7 +59,7 @@ a { color: inherit; text-underline-offset: .2em; }
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(to bottom, rgb(14 16 18 / .72), rgb(14 16 18 / .46) 30%, rgb(14 16 18 / .76) 62%, var(--ground)),
+    linear-gradient(to bottom, rgb(14 16 18 / .72), rgb(14 16 18 / .46) 30%, rgb(14 16 18 / .76) 62%, var(--ground) 98%),
     linear-gradient(to right, rgb(14 16 18 / .55), transparent 75%);
 }
 
