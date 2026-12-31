@@ -31,7 +31,7 @@ const keepTogether = (text) => text.replace('hagyd ki', 'hagyd\u00a0ki').replace
 function say(text) {
   const [, lead, mark, rest] = text.match(/^([^,:]+)([,:]) (.+)$/) ?? [];
   $('sentence').replaceChildren(...(lead
-    ? [el('strong', { className: 'lead' }, lead, el('span', { className: 'sr-only', textContent: mark })), ' ', el('span', { className: 'rest', textContent: rest })]
+    ? [el('strong', { className: 'lead' }, lead + mark), ' ', el('span', { className: 'rest', textContent: rest })]
     : [el('span', { className: 'rest', textContent: text })]));
 }
 

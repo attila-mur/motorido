@@ -9,6 +9,7 @@ Static, dependency-free site (vanilla HTML/CSS/JS) on Render. UI text is Hungari
 - HungaroMet times are UTC and -999 means missing. Rain at hour T is the sum of the hour before T.
 - Measurements are optional: the page must work without them.
 - `public/data/` is a local copy only; production reads the `data` branch.
-- Design: asphalt black, white type, slow race footage behind the verdict. Race-flag colours (green, yellow, orange, red) mark only the verdict's lead words, deciding facts and the day markers.
+- Design: asphalt black, white type, slow race footage behind the verdict. Race-flag colours (green, yellow, orange, red) mark only the verdict's lead words (as coloured text, no block, no capitals), deciding facts and the day markers.
+- The mode switcher sits directly above the verdict; the footage gets the space above both.
 - No nagging tips: nothing about rain gear or where off-road riding is allowed.
 - `public/media/<mode>-<n>-<wide|tall>` holds slowed clips cut from Pexels videos (free, no attribution needed): road 30398173, 30323501, 30323291, 30384885; trail 10839348, 31990470, 29537674, 31990454. Road clips must show 600/1000 cc class sport bikes, never scooters or small bikes. `film.js` cycles them; bump `CLIPS` when adding more.
