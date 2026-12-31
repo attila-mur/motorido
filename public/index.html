@@ -36,8 +36,11 @@
           </div>
         </div>
         <section class="verdict" aria-live="polite" aria-busy="true">
-          <p class="sentence" id="sentence"><span class="rest">Egy pillanat…</span></p>
-          <p class="tip" id="tip"></p>
+          <div id="conditions">
+            <p class="conditions"><span>Körülmények</span> <b id="rating"></b></p>
+            <div class="gauge" id="gauge" aria-hidden="true"></div>
+          </div>
+          <p class="sentence" id="sentence">Egy pillanat…</p>
           <p class="hint" id="hint"></p>
           <button type="button" class="retry" id="retry" hidden>Próbáld újra</button>
         </section>
@@ -59,7 +62,7 @@
   <footer>
     <p id="source"></p>
     <p id="models"></p>
-    <p>Adatok: <a href="https://odp.met.hu/">HungaroMet</a> és <a href="https://open-meteo.com/">Open-Meteo</a>. Tájékoztató becslés, a döntés a tiéd.</p>
+    <p>Adatok: <a href="https://odp.met.hu/">HungaroMet</a> és <a href="https://open-meteo.com/">Open-Meteo</a>. Tájékoztató becslés.</p>
     <p>Videó: <a href="https://www.pexels.com/">Pexels</a></p>
   </footer>
 

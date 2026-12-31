@@ -64,10 +64,9 @@ a { color: inherit; text-underline-offset: .2em; }
 }
 
 .bar { display: flex; align-items: center; }
-/* The name carries the same flag as the days below, in the colour of today's verdict. */
+/* The mark takes the colour of today's verdict. */
 .brand { display: flex; align-items: center; gap: .55rem; font: 600 1.75rem/1 var(--display); }
-.brand::before, .days span::before { content: ''; flex: none; width: .7rem; height: 1rem; background: var(--flag); transform: skewX(-12deg); }
-.brand::before { width: .85rem; height: 1.3rem; margin-left: .2rem; }
+.brand::before { content: ''; flex: none; width: .85rem; height: 1.3rem; margin-left: .2rem; background: var(--flag); transform: skewX(-12deg); }
 
 /* ---- one grid for controls, facts and days ---- */
 .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px; border-radius: .75rem; overflow: hidden; }
@@ -85,12 +84,16 @@ a { color: inherit; text-underline-offset: .2em; }
 .controls .cell[aria-pressed='true'] { background: var(--ink); color: var(--ground); }
 
 .verdict { margin-top: 1.5rem; }
-.sentence { font-family: var(--display); text-wrap: balance; }
-.lead { display: block; color: var(--flag-text); font-weight: 600; font-size: clamp(2.375rem, 10vw, 3.75rem); line-height: 1.05; }
-.rest { display: block; margin-top: .1em; font-weight: 600; font-size: clamp(1.75rem, 7.2vw, 2.625rem); line-height: 1.1; }
-.tip, .hint { max-width: 36rem; font-size: 1.1875rem; text-wrap: pretty; }
-.tip { margin-top: 1rem; }
-.hint { margin-top: .35rem; font-weight: 600; }
+.conditions { display: flex; justify-content: space-between; align-items: baseline; font: 600 1.375rem/1.2 var(--display); }
+.conditions b { color: var(--flag-text); font-weight: 600; }
+/* Slanted like the flag mark, filled in the verdict's colour. */
+.gauge { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; padding-inline: .2rem; }
+.gauge i { height: .5rem; background: var(--line); transform: skewX(-12deg); }
+.gauge i.on { background: var(--flag); }
+#gauge { margin-top: .6rem; }
+#gauge i { height: 1.5rem; }
+.sentence { margin-top: 1.1rem; font: 600 clamp(2rem, 8.5vw, 3.25rem)/1.08 var(--display); text-wrap: balance; }
+.hint { max-width: 36rem; margin-top: .6rem; font-size: 1.1875rem; text-wrap: pretty; font-weight: 600; }
 .retry { margin-top: 1rem; min-height: 2.75rem; padding: 0 1.25rem; border-radius: .5rem; background: var(--ink); color: var(--ground); font-weight: 600; }
 
 /* ---- details ---- */
@@ -110,8 +113,8 @@ h2 { font: 600 1.375rem/1.2 var(--display); }
 
 .days { list-style: none; padding: 0; }
 .days li { grid-column: 1 / -1; }
-.days span { display: flex; align-items: center; gap: .55rem; }
-.days b { display: block; margin-top: .2rem; font: 600 1.375rem/1.2 var(--display); text-wrap: balance; }
+.days .gauge { margin-top: .5rem; }
+.days b { display: block; margin-top: .55rem; font: 600 1.375rem/1.2 var(--display); text-wrap: balance; }
 
 footer { padding: 2.5rem var(--side) 2rem; color: var(--soft); font-size: .9375rem; display: grid; gap: .25rem; }
 

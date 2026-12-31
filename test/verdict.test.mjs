@@ -9,15 +9,15 @@ const both = (over, opts) => ['road', 'trail'].map((m) => assess({ ...day, ...ov
 test('a perfect day is a go on both', () => {
   const [road, trail] = both({});
   assert.equal(road.level, LEVEL.GO);
-  assert.equal(road.text, 'Tökéletes, jó a tapadás.');
-  assert.equal(trail.text, 'Tökéletes, jó a talaj.');
+  assert.equal(road.text, 'Jó a tapadás.');
+  assert.equal(trail.text, 'Jó a talaj.');
 });
 
 test('deep mud after rainy days: fine on asphalt, a "but" off-road', () => {
   const [road, trail] = both({ mud: 30, rain72: 45 });
   assert.equal(road.level, LEVEL.GO);
   assert.equal(trail.level, LEVEL.YES_BUT);
-  assert.equal(trail.text, 'Mehet, de mély a sár.');
+  assert.equal(trail.text, 'Mély a sár.');
 });
 
 test('steady rain hurts the road more than the trail', () => {
@@ -30,13 +30,13 @@ test('steady rain hurts the road more than the trail', () => {
 test('ice on the road is a no, whatever else is fine', () => {
   const [road] = both({ temp: 2, tempMin: 0, ground: -1, film: 0.3 });
   assert.equal(road.level, LEVEL.NO);
-  assert.match(road.text, /jeges/);
+  assert.match(road.text, /jeges/i);
 });
 
 test('cold but dry asphalt is not called icy', () => {
   const [road] = both({ temp: 5, tempMin: 0, ground: -1, film: 0 });
   assert.equal(road.level, LEVEL.YES_BUT);
-  assert.equal(road.text, 'Csak lazán: hideg van.');
+  assert.equal(road.text, 'Hideg van.');
 });
 
 test('thunderstorm and storm gusts are a no on both', () => {
@@ -65,6 +65,14 @@ test('official warnings count, active ones more, and never twice', () => {
   assert.equal(assess(day, 'road', { warnings: [{ event: 'x', level: 3 }] }).level, LEVEL.GO);
 });
 
+test('the bar shrinks as conditions get worse', () => {
+  const at = (over) => assess({ ...day, ...over }, 'road');
+  assert.deepEqual([at({}).bar, at({}).rating], [10, 'tökéletes']);
+  const bars = [{}, { temp: 12 }, { temp: 9 }, { rainPeak: 1 }, { gust: 90 }].map((o) => at(o).bar);
+  assert.deepEqual(bars, [...bars].sort((a, b) => b - a));
+  assert.equal(new Set(bars).size, 5);
+});
+
 test('asphalt is judged strictly', () => {
   const level = (over) => assess({ ...day, ...over }, 'road').level;
   assert.equal(level({ temp: 18, gust: 25 }), LEVEL.GO);
@@ -84,6 +92,6 @@ test('every combination gives one clean sentence', () => {
               for (const v of both({ temp, tempMin: temp, ground: temp, ground6: temp, mud, rainPeak, rain: rainPeak * 2, gust, dark }, { later })) {
                 assert.match(v.text, /^[A-ZÁÉÍÓÖŐÚÜŰ][^.]+\.$/, v.text);
                 assert.doesNotMatch(v.text, /undefined|null|NaN|: \.|de \./, v.text);
-                assert.doesNotMatch(v.tip ?? '', /esőruh/);
+                assert.ok(v.bar >= 1 && v.bar <= 10 && v.rating);
               }
 });

@@ -88,7 +88,7 @@ test('at night the next two days are still tomorrow and the day after', () => {
   const plan = makePlan(buildSeries(om, null, place, now), 'trail', { now });
   assert.equal(plan.laterToday, null);
   assert.equal(plan.days.length, 2);
-  assert.match(plan.verdict.text, /sötét/);
+  assert.match(plan.verdict.text, /sötét/i);
 });
 
 test('before sunrise it counts as dark, with today still ahead', () => {
@@ -130,7 +130,7 @@ test('one model alone cannot spoil the verdict', () => {
 test('rain in most models counts, even if they disagree on the hour', () => {
   const plan = planWith((k, i) => (k < 4 && i === 7 * 24 + 10 + (k % 3) ? { rain: 2 } : {}));
   assert.equal(plan.window.rainPeak, 2);
-  assert.match(plan.verdict.text, /esik/);
+  assert.match(plan.verdict.text, /esik/i);
 });
 
 test('rain in half of the models is only a chance', () => {
@@ -141,7 +141,7 @@ test('rain in half of the models is only a chance', () => {
 
 test('thunder counts from two models of six', () => {
   const plan = planWith((k, i) => (k < 2 && today(i) ? { code: 95 } : {}));
-  assert.match(plan.verdict.text, /zivatar/);
+  assert.match(plan.verdict.text, /zivatar/i);
 });
 
 test('a model with missing values is skipped', () => {

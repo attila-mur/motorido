@@ -27,12 +27,14 @@ const time = (t) => new Date(t * 1000).toLocaleTimeString('hu-HU', { timeZone: '
 /** Stops short word pairs from being split across lines. */
 const keepTogether = (text) => text.replace(/ az (?=\p{L}+)/gu, ' az\u00a0');
 
-/** The verdict itself gets the flag colour, the reasons follow in white. */
-function say(text) {
-  const [, lead, mark, rest] = text.match(/^([^,:]+)([,:]) (.+)$/) ?? [];
-  $('sentence').replaceChildren(...(lead
-    ? [el('strong', { className: 'lead' }, lead + mark), ' ', el('span', { className: 'rest', textContent: rest })]
-    : [el('span', { className: 'rest', textContent: text })]));
+const BAR = 10;
+/** Slanted segments, filled up to how good the conditions are. */
+const fill = (node, lit) => node.replaceChildren(...Array.from({ length: BAR }, (_, i) => el('i', { className: i < lit ? 'on' : '' })));
+
+function say(text, verdict = null) {
+  $('sentence').textContent = keepTogether(text);
+  $('rating').textContent = verdict?.rating ?? '';
+  fill($('gauge'), verdict?.bar ?? 0);
 }
 
 const SOIL_NAMES = { snow: 'havas', frozen: 'fagyott', deep: 'mély sár', muddy: 'sáros', damp: 'helyenként sáros', dusty: 'száraz, poros', ideal: 'jól tapad' };
@@ -72,8 +74,8 @@ function render() {
   const { verdict, window: w } = plan;
   document.documentElement.dataset.level = verdict.level;
   document.querySelector('.verdict').setAttribute('aria-busy', 'false');
-  say(keepTogether(verdict.text));
-  $('tip').textContent = verdict.tip ?? '';
+  $('conditions').hidden = false;
+  say(verdict.text, verdict);
   $('hint').textContent = plan.hint ?? '';
   $('retry').hidden = true;
 
@@ -86,7 +88,9 @@ function render() {
 
   const options = [['Ma később', plan.laterToday], ['Holnap', plan.days[0]], ['Holnapután', plan.days[1]]].filter(([, o]) => o);
   $('days').replaceChildren(...options.map(([label, o]) => {
-    const row = el('li', {}, el('span', { textContent: `${label}, ${clock(o.from)}–${clock(o.until)} óra` }), el('b', { textContent: o.verdict.text }));
+    const gauge = el('div', { className: 'gauge', role: 'img', ariaLabel: `Körülmények: ${o.verdict.rating}` });
+    fill(gauge, o.verdict.bar);
+    const row = el('li', {}, el('span', { textContent: `${label}, ${clock(o.from)}–${clock(o.until)} óra` }), gauge, el('b', { textContent: o.verdict.text }));
     row.dataset.level = o.verdict.level;
     return row;
   }));
@@ -102,8 +106,8 @@ function fail() {
   delete document.documentElement.dataset.level;
   document.querySelector('.verdict').setAttribute('aria-busy', 'false');
   say('Nem értem el az időjárási adatokat.');
-  $('tip').textContent = 'Nézd meg, van-e internetkapcsolatod.';
-  $('hint').textContent = '';
+  $('conditions').hidden = true;
+  $('hint').textContent = 'Nézd meg, van-e internetkapcsolatod.';
   $('retry').hidden = false;
   $('details').hidden = true;
 }
@@ -132,7 +136,8 @@ function choose(place) {
   delete document.documentElement.dataset.level;
   document.querySelector('.verdict').setAttribute('aria-busy', 'true');
   say('Egy pillanat…');
-  $('tip').textContent = $('hint').textContent = '';
+  $('conditions').hidden = false;
+  $('hint').textContent = '';
   $('details').hidden = true;
   render();
   load();
